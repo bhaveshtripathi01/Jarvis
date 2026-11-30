@@ -1,0 +1,50 @@
+# REST API contracts
+
+The API listens on port 8080 inside Compose.
+
+| Method and path | Result |
+|---|---|
+| `GET /api/v1/health/live` | HTTP 200 with `{"status":"live"}`. Checks the HTTP process. |
+| `GET /api/v1/health/ready` | HTTP 200 when PostgreSQL has the `vector` extension and Redis responds to PING. HTTP 503 with `DEPENDENCY_UNAVAILABLE` when a check fails or exceeds the deadline. |
+
+Health responses use `Cache-Control: no-store`. Each readiness check returns `up` or `unavailable`, and the two checks share a two-second deadline. Example HTTP 503 response:
+
+```json
+{
+  "status": "degraded",
+  "code": "DEPENDENCY_UNAVAILABLE",
+  "checks": {
+    "postgres": "up",
+    "redis": "unavailable"
+  }
+}
+```
+
+The HTTP 200 body uses status `ready` and two `up` checks. Unknown routes use HTTP 404 and code `NOT_FOUND`. Handler recovery uses code `INTERNAL_ERROR`.
+
+## Phase 3 resume API
+
+The paths below are relative to `/api/v1`. Direct callers inside the local trust boundary use `X-CareerPilot-Local: 1`. The Next.js workspace uses a same-origin `/internal/resumes` proxy. Its mutations require `X-CareerPilot-Request: 1`, and cross-site requests are rejected. Private responses use `Cache-Control: no-store`.
+
+| Method and path | Contract |
+|---|---|
+| `GET /resumes/limits` | Upload limit in bytes as `maxBytes`. |
+| `POST /resumes` | Multipart with exactly one part called `file`. Returns HTTP 201 and the first version in pending state. |
+| `GET /resumes` | Latest version of each resume. Supports `limit` and `offset`. |
+| `GET /resumes/:id` | Metadata for the latest version. |
+| `GET, POST /resumes/:id/versions` | List immutable versions or upload a new version with the same multipart contract. |
+| `GET /resumes/:id/versions/:version` | Metadata for a specific immutable version. |
+| `GET .../:version/file` | Download original as an attachment. |
+| `GET .../:version/status` | Pending, processing, ready or failed with a stable failure code. |
+| `POST .../:version/analyze` | Queue a failed version again or return its existing task status. HTTP 202 until ready. |
+| `GET, POST /resumes/:id/analyze` | Read status or queue analysis for the latest version. |
+| `GET, PATCH .../:version/profile` | Read current profile or apply corrections to an expected revision. |
+| `GET, PATCH /profile?resumeId=:id&versionId=:version` | Alias for profile retrieval and correction. Omit versionId for the latest version. |
+| `GET .../:version/profile/revisions` | Most recent 20 immutable snapshots. |
+| `GET .../:version/evidence` | Source excerpts keyed by current claim index. |
+| `GET .../:version/privacy-preview` | Local redaction preview with generic skill categories and detected personal-field counts. |
+| `DELETE /resumes/:id` | Delete the resume, all versions and derivatives. Returns HTTP 204 after the cleanup pass, or HTTP 202 with `cleanup_pending` if private file cleanup is queued. |
+
+Version metadata includes `id`, `resumeId`, `number`, `filename`, `mime`, `bytes`, `sha256`, `status`, optional `errorCode`, and `createdAt`. A profile has revision, method, quality, warnings, review state, aggregate experience months, and section-tagged claims. A PATCH body has `revision` and `edits`. Each edit can replace an indexed claim, remove it with `remove: true`, or add a claim by omitting the index. A claim takes `section`, `value`, and optional `start` and `end` month strings for employment. Corrected claims record user provenance and retain the original source for comparison. A stale revision returns HTTP 409 `PROFILE_REVISION_CONFLICT`.
+
+Stable upload errors include HTTP 409 `DUPLICATE_FILE`, 413 `FILE_TOO_LARGE`, 415 `UNSUPPORTED_DOCUMENT`, and 422 `MALFORMED_DOCUMENT` or `ENCRYPTED_DOCUMENT`. PDF failures discovered during parsing appear on the persisted version status. The profile becomes available when processing finishes.

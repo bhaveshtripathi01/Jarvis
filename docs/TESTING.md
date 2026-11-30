@@ -1,0 +1,63 @@
+# Phase 1 verification
+
+With the pinned Go toolchain available on the host:
+
+```sh
+cd backend
+go mod tidy
+go test ./...
+go vet ./...
+go build ./...
+```
+
+The Go health-handler tests cover independent liveness, readiness, each dependency failure, and response redaction and caching behavior.
+
+With the pinned Node toolchain available on the host:
+
+```sh
+cd apps/web
+npm install --package-lock-only
+npm ci
+npm run lint
+npm run typecheck
+npm run build
+```
+
+From the repository root with `.env` configured:
+
+```sh
+docker compose config --quiet
+docker compose up --build --wait
+docker compose ps -a
+docker compose exec -T api wget -qO- http://127.0.0.1:8080/api/v1/health/live
+docker compose exec -T api wget -qO- http://127.0.0.1:8080/api/v1/health/ready
+docker compose exec -T db psql -U careerpilot -d careerpilot -Atc "SELECT extversion FROM pg_extension WHERE extname = 'vector'"
+docker compose exec -T redis redis-cli ping
+docker compose run --rm migrate
+curl -fsS http://127.0.0.1:3000/dashboard
+```
+
+The dashboard should show **All services operational**. Run `docker compose stop redis`, reload the dashboard, and confirm it reports degradation and marks Redis unavailable. The liveness endpoint should still return HTTP 200. Run `docker compose start redis` and reload after readiness recovers. Run `docker compose restart db redis` and confirm readiness recovers again.
+
+## Phase 2 verification
+
+```sh
+cd backend
+go test -race ./internal/ai/...
+go test ./...
+go vet ./...
+go build ./...
+```
+
+The focused tests cover the mocked service, validation, caching, consent, normalized errors, quotas, deadlines, concurrency, retry, and Gemini response mapping. Follow [AI setup](AI.md) for the separately gated live probe.
+
+## Phase 3 verification
+
+From the repository root after `docker compose up --build --wait`:
+
+```sh
+python3 backend/internal/resume/integration/smoke.py
+docker compose run --rm migrate
+```
+
+The smoke script uses only fixed synthetic fixtures and deletes the resume records it creates. It exercises the live Next.js proxy, download, retry, profile correction, local privacy preview, PDF/DOCX/OCR and deletion. Run the Go package tests with Poppler and Tesseract available to cover the extraction subprocesses independently. The Python script is a test client using the standard library.

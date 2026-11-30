@@ -1,0 +1,13 @@
+# Database schema
+
+Phase 1 installs the `vector` PostgreSQL extension through `backend/migrations/000001_enable_vector.sql`. Goose records migration state in its default `goose_db_version` table. A PostgreSQL session advisory lock serializes migration runners, and Goose runs this SQL migration in a transaction. The runner applies pending versions and exits. Re-running it against an up-to-date database should report zero applied versions.
+
+PostgreSQL files live in the `postgres_data` Compose volume. Redis persists its append-only log in `redis_data`. Application tables, embedding columns, and indexes are introduced as their phases require them.
+
+## Phase 3 resume records
+
+Migration `000002_resumes.sql` adds four tables. `resumes` groups an immutable original and later uploads. `resume_versions` owns a generated UUID, per-resume version number, safe display filename, validated media type, byte count, globally unique SHA-256, and processing state. The UUID is also the only storage key in the private API volume. The partial processing index supports the database-backed local queue.
+
+`resume_profiles` stores immutable revisions keyed by document-version UUID and revision number. A profile document groups name/contact, education, experience, internships, projects, skills, certifications and other claims with metadata, review state and source page/paragraph excerpts. The normalized technology and project relationships live in the same revision snapshot, so replacing a claim cannot leave a stale external join record. Every revision stores a 128-dimensional, versioned local skill-hash vector for later evaluation. It is a lexical representation of recognized skills.
+
+Upload uses a transaction, a per-resume row lock for version numbering, and a database advisory lock to serialize writes with file reconciliation. Processing publishes ready state and the first profile in one transaction. Review locks the version, checks the expected revision, and appends a new snapshot. Deleting the resume cascades through all versions and profiles and commits a deletion queue entry for every original. A periodic process retries file removal. Startup reconciliation also removes generated files left by interrupted writes. Deletion covers active data, while filesystem and database backups have independent retention.
