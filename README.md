@@ -46,3 +46,7 @@ The API runs Poppler for PDFs and English Tesseract OCR for low-text PDF pages. 
 Open `http://127.0.0.1:3000/jobs` and register the employer's public board token, company name and ATS provider. Greenhouse, Lever global/EU and Ashby are supported. Each enabled board syncs while the stack is running, on a 30-minute default schedule. You can queue a manual sync from the source row. Manual syncs have a one-minute minimum cadence and honor provider delays.
 
 Use the search and status/date filters to browse local results. Open a listing for job text, skill evidence, original links and per-source timestamps. Unknown publication dates remain unknown. For permitted feeds, career pages or authorized alerts outside the supported ATS adapters, use the manual import form. Those links and descriptions stay local and are marked unverified. No third-party pages are fetched by the manual importer.
+
+### Local recommendations
+
+On the Jobs page, open Matching preferences and weights and select a processed resume. Enter only preferences you want evaluated. Saving settings starts a local match run on open jobs. Each recommendation links compatibility, eligibility, evidence, and gaps. You can filter by confidence, eligibility and saved status and compare up to three results. New jobs, edited job descriptions and profile corrections trigger incremental recomputation.

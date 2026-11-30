@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import { Card } from "@/components/ui/card";
+import MatchingPanel from "./matching";
 
 type Run = {
   id: string; status: string; attempts: number; jobCount: number | null;
@@ -144,6 +145,7 @@ export default function JobsWorkspace() {
 
   return <div className="space-y-6">
     <h1 className="text-3xl font-semibold">Job discovery</h1>
+    <MatchingPanel />
     {error && <p role="alert" className="rounded border border-red-500/60 p-3">{error}</p>}
     <p role="status" className="text-sm">{busy ? "Saving…" : notice}</p>
     <Card className="space-y-3">

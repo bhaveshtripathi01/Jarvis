@@ -14,6 +14,7 @@ import (
 	"careerpilot/internal/config"
 	"careerpilot/internal/health"
 	"careerpilot/internal/jobs"
+	"careerpilot/internal/matching"
 	"careerpilot/internal/resume"
 
 	"github.com/gin-gonic/gin"
@@ -74,6 +75,8 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	resumes.Register(router)
 	jobDiscovery := jobs.New(db)
 	jobDiscovery.Register(router)
+	matches := matching.New(db)
+	matches.Register(router)
 	workerCtx, stopWorker := context.WithCancel(ctx)
 	workerDone := make(chan struct{})
 	go func() {
@@ -85,7 +88,12 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		defer close(jobWorkerDone)
 		jobDiscovery.Run(workerCtx, logger)
 	}()
-	defer func() { stopWorker(); <-workerDone; <-jobWorkerDone }()
+	matchWorkerDone := make(chan struct{})
+	go func() {
+		defer close(matchWorkerDone)
+		matches.Run(workerCtx, logger)
+	}()
+	defer func() { stopWorker(); <-workerDone; <-jobWorkerDone; <-matchWorkerDone }()
 	server := &http.Server{
 		Addr:              config.HTTPAddress(),
 		Handler:           router,

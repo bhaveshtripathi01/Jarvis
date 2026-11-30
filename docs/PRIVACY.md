@@ -31,3 +31,7 @@ Raw personal resume analysis and recruiter screenshot extraction with contact de
 ## Phase 3 resume implementation
 
 The resume API stores immutable originals in its private volume and source excerpts in PostgreSQL. Local parser subprocesses receive only local paths and a minimal environment. Neither the upload nor processing flow can call Gemini. The local preview derives a fixed set of generic skill categories and counts of detected names, contact fields and links. Arbitrary text, dates, organization names, original files, corrections and evidence stay local. A preview does not certify that a resume is de-identified.
+
+## Phase 5 matching
+
+Matching reads processed profile revisions and explicit preferences locally and persists result evidence only in PostgreSQL. It makes no outbound API calls. The loopback web proxy follows the same local-only, same-origin mutation requirements as resumes and marks responses no-store. Candidate sources and private preference values stay out of logs. Deleting a resume removes its linked match results and runs. User-entered preferences have their own lifecycle and can be cleared in the settings form.

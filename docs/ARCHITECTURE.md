@@ -37,3 +37,7 @@ The Go API hosts a small scheduled discovery loop. PostgreSQL stores due schedul
 Outbound discovery is limited to provider-owned public endpoints. The worker sends read-only GETs containing a validated board identifier and documented query parameters. It refuses redirects, proxy configuration, nonpublic resolved addresses, malformed snapshots and oversized responses. Provider HTML is converted into text and external job data never enters an AI prompt. User-supplied application links are browser links with an HTTPS requirement. The server does not open them. The Phase 4 interface does not require Gmail, search grounding, candidate data, or paid services.
 
 Provider contracts [Greenhouse](https://docs.greenhouse.io/job-board.html), [Lever](https://github.com/lever/postings-api), [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api).
+
+## Phase 5 matching
+
+A cancellable PostgreSQL-backed loop watches a selected local resume profile, open job revisions and explicit settings. It scores only missing version combinations, stores extraction and explanations transactionally, and uses leases for restart recovery. Each batch processes at most 24 jobs. Manual runs reuse unchanged results, while cancellation pauses the worker. There are no external requests from matching. See [the scoring and evaluation design](MATCHING.md).

@@ -5,7 +5,7 @@ function localHost(request: NextRequest) {
   return /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(host) ? host : null;
 }
 
-export function localProxy(resource: "resumes" | "jobs", allowed: (path: string) => boolean) {
+export function localProxy(resource: "resumes" | "jobs" | "matching", allowed: (path: string) => boolean) {
   return async function proxy(request: NextRequest, context: { params: Promise<{ segments?: string[] }> }) {
     const host = localHost(request);
     const origin = request.headers.get("origin");

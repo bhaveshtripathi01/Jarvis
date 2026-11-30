@@ -64,3 +64,22 @@ All paths use `/api/v1/jobs` and `X-CareerPilot-Local: 1` at the internal Go API
 | `POST /imports` | Import `company`, `title`, and `sourceUrl`, plus optional location, workplace, description, apply URL, and RFC3339 publication/expiry timestamps. Returns the canonical job ID. Links are stored without automatic fetching. |
 
 An unknown publication is JSON null. Greenhouse's update timestamp is separate, and Ashby exposes the last publication timestamp. Manual listings are unverified. Listed on a board indicates an observation from that source. A canonical job is open while one or more listings remain open. The detail route also exposes individual listing status and provider source IDs.
+
+## Phase 5 recommendations
+
+Under `/api/v1/matching` and the scoped `/internal/matching` web proxy, use the existing local header and same-origin mutation contract. Responses use no-store. `/api/v1/preferences` and `/api/v1/jobs/:id/match` provide equivalent Go API entry points.
+
+| Method and path | Contract |
+|---|---|
+| `GET /preferences` | Current settings, local processed profile versions, and scoring version. |
+| `PUT /preferences` | Select `profileVersion`, save explicit `preferences` and six `weights` totaling 100. Each list preference may be strict or flexible. |
+| `GET /recommendations` | Current summaries with `eligibility`, `minScore`, `confidence`, `saved`, `limit`, and `offset` filters. |
+| `GET /matches/:id` | Detailed compatibility, components, job requirements, eligibility, findings and evidence for a canonical job. |
+| `GET /matches/:id/gaps` | Only unfulfilled, unverified or ambiguous scored mandatory/preferred and strict findings. |
+| `PUT /matches/:id/saved` | Set the boolean `saved` state for a job. |
+| `GET /compare?ids=id1,id2` | Two or three current match explanations. |
+| `GET /runs`, `GET /runs/:id` | Recent runs or the status for one run. |
+| `POST /runs` | Resume paused matching and queue missing work. Current cached matches are reused. HTTP 202. |
+| `POST /runs/:id/cancel` | Cancel an active run and pause automatic processing until refresh or settings change. |
+
+Current result reads omit stale drafts. A mismatched detail or comparison may return 404 while work is pending. A manual run without a selected processed resume returns 409 with `PROFILE_REQUIRED`.

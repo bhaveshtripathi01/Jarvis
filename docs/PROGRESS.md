@@ -2,7 +2,7 @@
 
 CareerPilot AI is a local, single-user workspace for resume intelligence, job discovery and matching, and user-approved applications. [REQUIREMENTS.md](../REQUIREMENTS.md) defines the scope and gates. This file records evidence and handoff state for every phase.
 
-**Current status:** Phases 1–4 are complete. The November 30 live Gemini checkpoint supersedes the earlier Phase 2 stabilization review. Phases 5–12 remain pending approval and implementation.
+**Current status:** Phases 1–5 are complete. The November 30 live Gemini checkpoint supersedes the earlier Phase 2 stabilization review. Phase 6 is on hold pending UI/UX redesign and investigation of job search limitations.
 
 ## Roadmap
 
@@ -12,7 +12,7 @@ CareerPilot AI is a local, single-user workspace for resume intelligence, job di
 | 2 Gemini feasibility | PASS | Confirmed Free project, all six live synthetic cases passed, latency and available usage recorded, failure handling verified with mocks, and provider decision recorded. |
 | 3 Resume intelligence | PASS | Verified PDF/DOCX/OCR, evidence-backed review, private storage, versions and deletion through Compose and Chrome. |
 | 4 Job discovery | PASS | All three permitted provider probes, scheduled Compose sync, deduplication, freshness, expiry and dashboard verification passed. |
-| 5 Matching | Pending | Reproduce scores and explain evidence, unknowns and eligibility. Pass ranking fixtures. |
+| 5 Matching | PASS | Verified deterministic evidence-backed ranking, separate eligibility, stale invalidation, restart recovery, and the live dashboard. |
 | 6 Screenshot workflows | Pending | Test clear and ambiguous screenshots, corrections, and missing recruiter details without fabrication. |
 | 7 Gmail | Pending | Pass mocked sends and approval, duplicate and uncertain-send tests. Live sends require exact user approval. |
 | 8 Notifications | Pending | Verify scheduled runs, deduplicated alerts, retries and restart recovery. |
@@ -324,3 +324,39 @@ Approved by the user. The clean baseline was main and phase-03-complete at ae64f
 - **PASS** for local security and prior-phase regressions. Fixed provider HTTPS destinations, public-IP checks and redirect refusal bound outbound calls. Job ingestion uses no candidate data and links submitted through manual import are stored without server fetches. Phases 1–3 regular and Compose checks passed as noted above.
 
 Phase 4 was implemented and verified on `feature/phase-04-job-discovery` from the Phase 3 baseline. The user approved the Phase 4 checkpoint on `main` and the `phase-04-complete` tag for the personal Jarvis remote. Phase 5 requires explicit approval.
+
+## Phase 5 — Intelligent job matching
+
+User approved Phase 5 only. Verified main, origin/main and phase-04-complete at 8bd5d45f07131f9f09f4d0aed270957a581607e3 and branched locally to feature/phase-05-job-matching. Read the Phase 3 profile and hashed skill vector and the Phase 4 normalized listing and lease implementations. Initial scoring follows the user-supplied six weights. See [matching design](MATCHING.md). Acceptance and verification are pending.
+
+### Implementation checkpoint
+
+- Migration 4 adds versioned settings, content-addressed job snapshots, extracted requirements, evidence-rich results, saved jobs and durable matching runs. Database reads reject stale job/profile/settings results immediately. Matching is local and profile deletion cascades to its runs and results.
+- The matching engine applies explicit preferences, evidence-aware eligibility, normalization and transfer, weighted scoring, coverage/confidence and independent priority. User-confirmed facts and reliable explicit listing metadata can establish mismatches. Inferred skills and missing facts remain unverified.
+- Initial labeled evaluation exposed a recognized alternative beside an unknown option and a vague experience phrase that needed to affect scoring. Fixed those rules without relabeling the cases. The fixed 15-pair dataset reached P@3 0.667, R@3 1.000 and NDCG@3 1.000 versus the overlap baseline 0.556, 0.833 and 0.763.
+- Reproduced a SQL/Redis collision in the Phase 3 128-slot lexical representation, which gives cosine similarity 1 for disjoint singleton skills. Kept it out of ranking and retrieval. No new embedding model, provider or dependency was added.
+- Initial isolated PostgreSQL integration passed concurrent lease ownership, restart recovery, cancellation, configuration/profile/job revision invalidation, atomic rollback and resume deletion. Frontend preferences, ranking, evidence, saved jobs and comparison are implemented. Final Compose and test gates are in progress.
+
+### Final verification
+
+| Check | Result |
+|---|---|
+| `go mod verify`, `go test -mod=readonly -count=1 ./...`, `go test -mod=readonly -race -count=1 ./...`, `go vet -mod=readonly ./...`, `go build -mod=readonly ./...`, `gofmt -l .` | PASS. Host OCR skips when Tesseract is unavailable; scanned OCR passed in the Compose resume regression. External Gemini and ATS live probes remain opt-in and were not repeated in Phase 5. |
+| `npm run lint`, `npm run typecheck`, `npm run build` | PASS. The browser build includes the matching proxy and Jobs workspace. |
+| `go test -mod=readonly -run '^$' -bench BenchmarkMatching -benchmem ./internal/matching` | PASS. Intel i3-1115G4 microbenchmark: weighted scoring 166.3 µs/op, requirement extraction 97.5 µs/op, skill-overlap baseline 126.5 ns/op. CPU-only timings. |
+| `docker compose config --quiet`, `docker compose up --build --wait`, `docker compose run --rm migrate` | PASS. Migration 4 recorded applied and replay applied zero. All four running services healthy. |
+| Isolated Compose `TestPostgresMatching` | PASS. Concurrent claims, expired lease recovery, atomic rollback, cancel and resume, stale reads, saved state, and deletion of resume derivatives. |
+| `CAREERPILOT_MATCH_RESTART=1 python3 backend/internal/matching/integration/smoke.py` with the local Chrome harness | PASS. API restarted during the synthetic run. Two current results were available after a 3.16 s measured wait. The smoke verified profile/job revisions, preferences, filters, gaps, evidence and comparison. Chrome verified actual recommendations, selected resume, strict preference and the comparison UI. An earlier attempt reached Chrome verification but hit a selector quoting error in the temporary test harness; corrected the selector and reran. |
+| `python3 backend/internal/jobs/integration/smoke.py` and `python3 backend/internal/resume/integration/smoke.py` | PASS. Existing local workflows through the shared web proxy still functioned. Verification cleanup left `0|0|0|0` jobs, resumes, match results and runs. |
+
+### Phase 5 acceptance review
+
+- **PASS** for matching stored jobs to candidate profiles with deterministic versioned scores. Weight normalization, alternatives, aliases, transferable skills, negation and unknown handling are tested.
+- **PASS** for independent eligibility, preference effects, explainability and evidence-backed gaps. Missing resume claims remain unevidenced rather than confirmed failures. Strict settings and direct attested facts drive confirmed mismatches.
+- **PASS** for immediate stale-read invalidation and incremental recovery. Job content, profile revision and settings changes were exercised. Observation-only updates preserve the job content revision. Durable matching recovered in an isolated lease test and the running API restart.
+- **PASS** for the persisted frontend recommendation, filter, evidence, and comparison workflows. Synthetic ranking reached 0.667 precision, 1.000 recall and 1.000 NDCG at 3, with a limited, hand-authored 15-pair dataset.
+- **PASS** for local privacy and Phases 1–4 regression checks. No external matcher dependency or calls. Profile deletion removes matching evidence and runs. Earlier live integration checkpoints still apply.
+
+The rule-based parser has a limited English vocabulary and cannot verify equivalence, credentials, immigration status or specialized experience from ambiguous text. Salary comparisons depend on recognizable explicit currency/range text. No cosine score is used because lexical collisions can distort it. The final scope, formula and evaluation are in [MATCHING.md](MATCHING.md), with schema and endpoints in the corresponding architecture docs.
+
+Phase 5 was implemented and verified on `feature/phase-05-job-matching` from the Phase 4 checkpoint. The user approved the Phase 5 checkpoint on `main` and the `phase-05-complete` tag for the personal Jarvis remote. Phase 6 remains on hold.
