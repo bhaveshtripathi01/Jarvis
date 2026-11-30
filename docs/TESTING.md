@@ -61,3 +61,15 @@ docker compose run --rm migrate
 ```
 
 The smoke script uses only fixed synthetic fixtures and deletes the resume records it creates. It exercises the live Next.js proxy, download, retry, profile correction, local privacy preview, PDF/DOCX/OCR and deletion. Run the Go package tests with Poppler and Tesseract available to cover the extraction subprocesses independently. The Python script is a test client using the standard library.
+
+## Phase 4 verification
+
+Regular Go tests use mocked public API responses. Run the bounded public probe explicitly from `backend` with:
+
+```sh
+CAREERPILOT_LIVE_JOBS=1 go test -mod=readonly ./internal/jobs -run '^TestLiveBoards$' -count=1 -v
+```
+
+The probe makes read-only GETs to the configured public Mozilla, Palantir and Linear boards, with a deadline per board and bounded Lever pagination. Live counts depend on provider contents. To test the PostgreSQL state machine with a mocked provider, run `TestPostgresDiscoveryLifecycle` with `CAREERPILOT_TEST_JOBS_DB=1` and the local PostgreSQL connection environment. The test uses a generated schema, applies migration 3 in that schema, and removes the schema at cleanup.
+
+From the repository root after Compose is healthy, run `python3 backend/internal/jobs/integration/smoke.py`. It exercises the live web proxy and database with unique synthetic data and removes its own rows. The script uses the Python standard library as a test client.

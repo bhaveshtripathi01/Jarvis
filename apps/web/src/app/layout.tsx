@@ -15,9 +15,15 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <header className="border-b border-border bg-card">
           <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-4 px-6 py-5">
             <span className="font-semibold tracking-tight">CareerPilot AI</span>
-            <nav aria-label="Main navigation">
+            <nav className="flex flex-wrap gap-4" aria-label="Main navigation">
               <Link href="/dashboard" className="rounded text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4">
                 Dashboard
+              </Link>
+              <Link href="/resume" className="rounded text-sm font-medium text-primary underline-offset-4 hover:underline">
+                Resumes
+              </Link>
+              <Link href="/jobs" className="rounded text-sm font-medium text-primary underline-offset-4 hover:underline">
+                Jobs
               </Link>
             </nav>
           </div>

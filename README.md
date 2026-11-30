@@ -40,3 +40,9 @@ Phase 2 adds an opt-in backend test for Gemini. See [Gemini feasibility](docs/AI
 Open `http://127.0.0.1:3000/resume` after starting Compose. Upload a PDF or DOCX, select its version, review the extracted profile against its evidence, and save any corrections. A new version preserves the previous original and its profile revisions. Deleting a resume removes its versions, derived profiles and original files.
 
 The API runs Poppler for PDFs and English Tesseract OCR for low-text PDF pages. DOCX uses local Go parsing. Original files live in the private `resume_data` volume. Configure `RESUME_MAX_BYTES` in the root environment. The default is 10 MiB, and PDFs are limited to 15 pages. Resume intake, OCR, review and local lexical vectors operate without cloud access. Extraction is heuristic and requires review, especially for multi-column layouts, scanned text, date ranges without months, and unfamiliar technologies.
+
+## Job discovery
+
+Open `http://127.0.0.1:3000/jobs` and register the employer's public board token, company name and ATS provider. Greenhouse, Lever global/EU and Ashby are supported. Each enabled board syncs while the stack is running, on a 30-minute default schedule. You can queue a manual sync from the source row. Manual syncs have a one-minute minimum cadence and honor provider delays.
+
+Use the search and status/date filters to browse local results. Open a listing for job text, skill evidence, original links and per-source timestamps. Unknown publication dates remain unknown. For permitted feeds, career pages or authorized alerts outside the supported ATS adapters, use the manual import form. Those links and descriptions stay local and are marked unverified. No third-party pages are fetched by the manual importer.

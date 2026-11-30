@@ -48,3 +48,19 @@ The paths below are relative to `/api/v1`. Direct callers inside the local trust
 Version metadata includes `id`, `resumeId`, `number`, `filename`, `mime`, `bytes`, `sha256`, `status`, optional `errorCode`, and `createdAt`. A profile has revision, method, quality, warnings, review state, aggregate experience months, and section-tagged claims. A PATCH body has `revision` and `edits`. Each edit can replace an indexed claim, remove it with `remove: true`, or add a claim by omitting the index. A claim takes `section`, `value`, and optional `start` and `end` month strings for employment. Corrected claims record user provenance and retain the original source for comparison. A stale revision returns HTTP 409 `PROFILE_REVISION_CONFLICT`.
 
 Stable upload errors include HTTP 409 `DUPLICATE_FILE`, 413 `FILE_TOO_LARGE`, 415 `UNSUPPORTED_DOCUMENT`, and 422 `MALFORMED_DOCUMENT` or `ENCRYPTED_DOCUMENT`. PDF failures discovered during parsing appear on the persisted version status. The profile becomes available when processing finishes.
+
+## Phase 4 job discovery
+
+All paths use `/api/v1/jobs` and `X-CareerPilot-Local: 1` at the internal Go API. The Next.js client uses `/internal/jobs`; mutations require the same-origin request marker used by the resume workspace.
+
+| Method and path relative to /api/v1/jobs | Contract |
+|---|---|
+| `GET /` | Paginated canonical results. Filters include `q`, `status=open,closed,all`, `freshness=recent,unknown`, `limit`, and `offset`. Default status is open and default page size is 25. |
+| `GET /:id` | Per-source listings for the canonical job with source and application links, dates, status, verification label and skill evidence. |
+| `GET /sources` | Public board registry and latest run state. |
+| `PUT /sources` | Upsert `provider`, `board`, `company`, `enabled` and `intervalMinutes` (15–10,080; default 30). |
+| `POST /discover` | Queue an eligible run for `sourceId` or return its active run. Returns HTTP 202. A one-minute minimum cadence and provider cooldown apply. |
+| `GET /sources/:id/runs` | Latest 20 sync runs for a board. |
+| `POST /imports` | Import `company`, `title`, and `sourceUrl`, plus optional location, workplace, description, apply URL, and RFC3339 publication/expiry timestamps. Returns the canonical job ID. Links are stored without automatic fetching. |
+
+An unknown publication is JSON null. Greenhouse's update timestamp is separate, and Ashby exposes the last publication timestamp. Manual listings are unverified. Listed on a board indicates an observation from that source. A canonical job is open while one or more listings remain open. The detail route also exposes individual listing status and provider source IDs.

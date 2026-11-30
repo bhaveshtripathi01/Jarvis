@@ -4,7 +4,7 @@ The Phase 1 request path is browser → Next.js dashboard → Go/Gin readiness e
 
 Compose runs a one-shot Goose migration service after PostgreSQL starts accepting connections. The API starts after the migration succeeds and Redis is healthy. The web service starts after API readiness succeeds. Later dependency failures produce a degraded dashboard when the page is reloaded. An unreachable or invalid API response produces an unreachable state.
 
-The backend is one Go module. The API and migration runner have separate entrypoints and share configuration. The worker and scheduler belong to later phases. See [the requirements](../REQUIREMENTS.md) for domain boundaries and phase gates.
+The backend is one Go module. The API and migration runner have separate entrypoints and share configuration. The sections below describe the Phase 3 processing loop and Phase 4 discovery scheduler. See [the requirements](../REQUIREMENTS.md) for domain boundaries and phase gates.
 
 ## Direct dependency licenses
 
@@ -29,3 +29,11 @@ The Google Gen AI Go SDK is Apache-2.0. The Go JSON Schema validator is Apache-2
 ## Phase 3 resume processing
 
 The API runs one cancellable extraction loop against persisted PostgreSQL state. A timed processing lease allows recovery after process interruption. The API handles private originals in a separate local volume, runs as an unprivileged user and publishes no host port. The Next.js loopback proxy exposes only the resume routes needed by the workspace. The resume implementation depends on Go ZIP/XML, Poppler utilities 25.12.0-r0 (GPL-2.0-or-later), and Tesseract 5.5.1-r0 with English data (Apache-2.0). OCR scratch is written to a bounded temporary filesystem in Compose. See [Poppler](https://poppler.freedesktop.org/) and [Tesseract](https://tesseract-ocr.github.io/tessdoc/).
+
+## Phase 4 job discovery
+
+The Go API hosts a small scheduled discovery loop. PostgreSQL stores due schedules, queued runs, leases and results. The persisted run and its lease enable retries after interruption without another dependency. Only one board runs at a time per API instance. Delayed retries honor Retry-After when reported, with bounded attempts and jitter. A snapshot is applied transactionally, and failed or incomplete responses leave the existing listing lifecycle untouched.
+
+Outbound discovery is limited to provider-owned public endpoints. The worker sends read-only GETs containing a validated board identifier and documented query parameters. It refuses redirects, proxy configuration, nonpublic resolved addresses, malformed snapshots and oversized responses. Provider HTML is converted into text and external job data never enters an AI prompt. User-supplied application links are browser links with an HTTPS requirement. The server does not open them. The Phase 4 interface does not require Gmail, search grounding, candidate data, or paid services.
+
+Provider contracts [Greenhouse](https://docs.greenhouse.io/job-board.html), [Lever](https://github.com/lever/postings-api), [Ashby](https://developers.ashbyhq.com/docs/public-job-posting-api).

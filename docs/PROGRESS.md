@@ -2,7 +2,7 @@
 
 CareerPilot AI is a local, single-user workspace for resume intelligence, job discovery and matching, and user-approved applications. [REQUIREMENTS.md](../REQUIREMENTS.md) defines the scope and gates. This file records evidence and handoff state for every phase.
 
-**Current status:** Phases 1–3 are complete. The November 30 live Gemini checkpoint supersedes the earlier Phase 2 stabilization review. Phases 4–12 remain pending approval and implementation.
+**Current status:** Phases 1–4 are complete. The November 30 live Gemini checkpoint supersedes the earlier Phase 2 stabilization review. Phases 5–12 remain pending approval and implementation.
 
 ## Roadmap
 
@@ -11,7 +11,7 @@ CareerPilot AI is a local, single-user workspace for resume intelligence, job di
 | 1 Foundation | PASS | Compose startup, frontend/API connectivity, PostgreSQL/pgvector, Redis, and repeatable migrations verified live. |
 | 2 Gemini feasibility | PASS | Confirmed Free project, all six live synthetic cases passed, latency and available usage recorded, failure handling verified with mocks, and provider decision recorded. |
 | 3 Resume intelligence | PASS | Verified PDF/DOCX/OCR, evidence-backed review, private storage, versions and deletion through Compose and Chrome. |
-| 4 Job discovery | Pending | At least two permitted sources work or have documented blockers. Verify provenance, dates, deduplication and expiry. |
+| 4 Job discovery | PASS | All three permitted provider probes, scheduled Compose sync, deduplication, freshness, expiry and dashboard verification passed. |
 | 5 Matching | Pending | Reproduce scores and explain evidence, unknowns and eligibility. Pass ranking fixtures. |
 | 6 Screenshot workflows | Pending | Test clear and ambiguous screenshots, corrections, and missing recruiter details without fabrication. |
 | 7 Gmail | Pending | Pass mocked sends and approval, duplicate and uncertain-send tests. Live sends require exact user approval. |
@@ -286,3 +286,41 @@ Approved by the user. Phase 2 checkpoint reconciled against its six live fixture
 Extraction is heuristic. English OCR, standard Word main-document content, common headings, known technologies and month-precision date ranges are covered. Complex layouts, hidden or embedded content, names, and unusual date or role formats may need manual review. Duration counts unique covered months, excluding ambiguous ranges. The local vector represents recognized normalized skills. Future semantic matching and local model evaluation remain separate work.
 
 Phase 3 changed the Go API entrypoint and new resume module, migration 2, API image and Compose configuration, the resume workspace and server proxy, synthetic fixtures and tests, ignores, environment template and supporting docs. No Go or npm packages were added. The working tree still has an unborn main branch. The next authorized action is a user-reviewed Git checkpoint if approved. Phase 4 requires explicit approval.
+
+## Phase 4 — Automated job discovery
+
+Approved by the user. The clean baseline was main and phase-03-complete at ae64fcbc29389228ef119274488dcbecaa2653ad. Created local feature/phase-04-job-discovery at that commit. Plan: public ATS contracts and bounded fetches, persisted board/sync/job records, then local filters/imports and dashboard. Acceptance gates include provider fixtures, two or more bounded live provider successes, durable database and browser smoke checks, duplicate/expiry behavior and Phase 1–3 regression checks. No additional service or paid dependency is planned.
+
+### Implementation checkpoint
+
+- Migration 3 adds the company-board registry, leased sync runs, canonical jobs, and source listings with PostgreSQL full-text search. Only one active run per source is allowed. Sync, provenance, and closure changes commit together.
+- Go adapters support Greenhouse, Lever global and EU, and Ashby. Each uses a fixed public HTTPS API endpoint, bounded body size, source limits, deadlines, public-IP resolution and redirect refusal. Manual imports store links supplied by the user without fetching them. No candidate profile, credentials, or Gemini calls are involved.
+- Source identifiers, canonical URLs and company/title/location fingerprints support deduplication. Source and application links are preserved in per-source records. Open jobs close after two complete successful snapshots omit them, or at an explicit manually supplied expiry. Failed snapshots never reconcile absence.
+- The dashboard supports local job search and pagination, publication and lifecycle filters, provenance, skills with evidence, source registry edits, manual sync, history, and manual imports. The jobs proxy uses the same local-only transport as the resume proxy.
+- Initial host unit tests, race tests, module verification, vet, formatting and build passed. Frontend lint, typecheck, and production build passed. The host can skip OCR when Tesseract is absent, and Gemini live remains opt-in.
+- `CAREERPILOT_LIVE_JOBS=1 go test -mod=readonly ./internal/jobs -run '^TestLiveBoards$' -count=1 -v` passed. Greenhouse Mozilla returned 153 listings in 1.591 s, Lever Palantir returned 301 in 6.268 s, and Ashby Linear returned 30 in 409 ms. All Ashby records included a last-publication timestamp. Greenhouse and Lever publication dates were unknown; Greenhouse update timestamps remain separate. The probe used GETs only and did not alter the registry.
+- The first isolated database run surfaced explicit JSONB and timestamp binding gaps. Corrected the bindings and used the same pgx execution protocol as runtime. The isolated PostgreSQL suite passed schedule/queue idempotency, cooldown, 429 retry, expired lease recovery, rollback, two-snapshot closure, reopen, cross-source deduplication, search, and expiry.
+- Added a whole-snapshot byte cap and paginated GET pacing. Manual requests have a one-minute minimum cadence after completion, independent of the scheduled interval, and still honor provider backoff.
+
+### Final verification
+
+| Check | Result |
+|---|---|
+| `go mod verify`, `go test -mod=readonly -count=1 ./...`, `go test -mod=readonly -race -count=1 ./...`, `go vet -mod=readonly ./...`, `go build -mod=readonly ./...`, and `gofmt -l .` | PASS. The regular suite used mocked providers. The host OCR test may skip without Tesseract, and Compose ran the scanned-resume regression. The Phase 2 live Gemini probe was not rerun. |
+| `npm run lint`, `npm run typecheck`, `npm run build` | PASS. Built the jobs and resume routes, shared local proxy, and dashboard. |
+| Final opt-in public ATS probe after pagination pacing | PASS. Greenhouse Mozilla 153 jobs / 1.707 s, Lever Palantir 301 / 9.900 s, Ashby Linear 30 / 0.358 s. Ashby supplied 30 publication timestamps. Greenhouse and Lever supplied no publication dates used by this implementation. Lever EU routing was tested with a mock. |
+| `docker compose config --quiet`, `docker compose up --build --wait`, `docker compose run --rm migrate` | PASS. All four long-running services healthy. Migration 3 recorded as applied; rerun applied zero. |
+| Isolated PostgreSQL `TestPostgresDiscoveryLifecycle` in Compose | PASS. Schedule, idempotent manual requests, cooldown, HTTP 429 retry, interrupted lease recovery, failed snapshot preservation, atomic rollback, duplicate keys, provenance, closure, reopening, date filters and explicit expiry. |
+| `python3 backend/internal/jobs/integration/smoke.py` | PASS. Same-origin filtering, registry and source validation, local manual imports, deduplication, full-text search, skills, details and expiry. |
+| `python3 backend/internal/resume/integration/smoke.py` | PASS. Resumes still worked through the shared proxy, including PDF/DOCX/OCR, review, versioning and cleanup. |
+| Headless Chrome and scheduled live Compose sync | PASS. Browser imported a synthetic listing and displayed source, application link and skills. A temporary enabled Ashby registry entry triggered a scheduled live sync that persisted 30 listings in one attempt. Both verification records were cleaned up. Final counts for nonmanual sources, jobs and resumes were zero. |
+
+### Acceptance and handoff
+
+- **PASS** for FR-04 public ATS discovery, configurable registry and manual import. Three providers passed the required two-source gate. Permitted external feed/career-page and authorized alert items can be entered manually. Automated fetching is scoped to the supported ATS APIs.
+- **PASS** for FR-05 normalization, deduplication, provenance, lifecycle and timestamps. Company/title/location grouping is heuristic and conservative when location is missing. Separate postings can still appear as duplicates or share a canonical group when their metadata coincides. Board presence alone cannot establish authenticity.
+- **PASS** for the approved scheduled/manual synchronization, persisted monitoring and bounded failure recovery. Discovery requires the local stack to be running, and remote boards may change, throttle or fail.
+- **PASS** for local skill extraction, PostgreSQL search, and dashboard. Skill coverage is limited to the local vocabulary and section heuristics.
+- **PASS** for local security and prior-phase regressions. Fixed provider HTTPS destinations, public-IP checks and redirect refusal bound outbound calls. Job ingestion uses no candidate data and links submitted through manual import are stored without server fetches. Phases 1–3 regular and Compose checks passed as noted above.
+
+Phase 4 was implemented and verified on `feature/phase-04-job-discovery` from the Phase 3 baseline. The user approved the Phase 4 checkpoint on `main` and the `phase-04-complete` tag for the personal Jarvis remote. Phase 5 requires explicit approval.
