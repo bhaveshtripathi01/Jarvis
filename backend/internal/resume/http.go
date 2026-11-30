@@ -1,9 +1,11 @@
 package resume
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"image/png"
 	"io"
 	"mime"
 	"net/http"
@@ -11,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -55,6 +58,7 @@ func (s *Service) Register(router *gin.Engine) {
 	v := g.Group("/:id/versions/:version")
 	v.GET("", s.handleVersion)
 	v.GET("/file", s.withVersion(s.handleDownload))
+	v.GET("/preview", s.withVersion(s.handlePreview))
 	v.GET("/status", s.withVersion(s.handleStatus))
 	v.POST("/analyze", s.withVersion(s.handleAnalyze))
 	v.GET("/profile", s.withVersion(s.handleProfile))
@@ -243,6 +247,54 @@ func (s *Service) handleDownload(c *gin.Context, v Version) {
 	c.Header("Content-Security-Policy", "sandbox")
 	http.ServeContent(c.Writer, c.Request, v.Filename, v.Created, f)
 }
+
+// Render only the first page of a verified PDF. The response carries pixels,
+// never the executable document or its embedded links.
+func (s *Service) handlePreview(c *gin.Context, v Version) {
+	if v.MIME != "application/pdf" || v.Status != "ready" {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"code": "PREVIEW_UNAVAILABLE"})
+		return
+	}
+	select {
+	case previewSlots <- struct{}{}:
+		defer func() { <-previewSlots }()
+	default:
+		c.JSON(http.StatusServiceUnavailable, gin.H{"code": "PREVIEW_BUSY"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
+	defer cancel()
+	preview, err := tool(ctx, "pdftoppm", "-png", "-f", "1", "-l", "1", "-singlefile", "-scale-to", "950", filepath.Join(s.dir, v.ID))
+	if err != nil || !hasPreviewContent(preview) {
+		c.JSON(http.StatusUnprocessableEntity, gin.H{"code": "PREVIEW_UNAVAILABLE"})
+		return
+	}
+	c.Header("Content-Security-Policy", "default-src 'none'; frame-ancestors 'self'")
+	c.Data(http.StatusOK, "image/png", []byte(preview))
+}
+
+func hasPreviewContent(raw string) bool {
+	raster, err := png.Decode(strings.NewReader(raw))
+	if err != nil {
+		return false
+	}
+	bounds := raster.Bounds()
+	ink := 0
+	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
+		for x := bounds.Min.X; x < bounds.Max.X; x++ {
+			r, g, b, a := raster.At(x, y).RGBA()
+			if a > 60000 && min(r, g, b) < 55000 {
+				ink++
+				if ink >= 16 {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+var previewSlots = make(chan struct{}, 1)
 
 func (s *Service) handleProfile(c *gin.Context, v Version) {
 	p, err := s.profile(c.Request.Context(), v.ID)

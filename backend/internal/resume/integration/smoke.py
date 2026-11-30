@@ -52,7 +52,7 @@ def wait(version, expected):
 changes = {"X-CareerPilot-Request": "1"}
 mime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 try:
-    assert b"Resumes" in request("/resume")
+    assert b"My Resume" in request("/resume")
     assert b"All services operational" in request("/dashboard")
     assert request("/internal/resumes/limits", headers={"Origin": "https://example.invalid"}, expected=403)["code"]
     assert request("/internal/resumes", "POST", b"", expected=403)["code"]
@@ -75,6 +75,7 @@ try:
     assert any(c.get("canonical") == "PostgreSQL" and c["origin"] == "explicit" for c in profile["claims"])
     assert any(c.get("page") == 1 for c in request(path + "/evidence").values())
     assert request(path + "/file") == pdf
+    assert request(path + "/preview").startswith(b"\x89PNG\r\n\x1a\n")
     headers = {**changes, "Content-Type": "application/json"}
     patch = json.dumps({"revision": 1, "edits": [{"section": "languages", "value": "English"}]}).encode()
     assert request(path + "/profile", "PATCH", patch, headers)["revision"] == 2

@@ -360,3 +360,52 @@ User approved Phase 5 only. Verified main, origin/main and phase-04-complete at 
 The rule-based parser has a limited English vocabulary and cannot verify equivalence, credentials, immigration status or specialized experience from ambiguous text. Salary comparisons depend on recognizable explicit currency/range text. No cosine score is used because lexical collisions can distort it. The final scope, formula and evaluation are in [MATCHING.md](MATCHING.md), with schema and endpoints in the corresponding architecture docs.
 
 Phase 5 was implemented and verified on `feature/phase-05-job-matching` from the Phase 4 checkpoint. The user approved the Phase 5 checkpoint on `main` and the `phase-05-complete` tag for the personal Jarvis remote. Phase 6 remains on hold.
+
+## Phase 5.1 — Professional UI and search investigation
+
+Verified local main, origin/main and phase-05-complete at f6b378fd07569c77801b755cb93e4431b6838458 before creating feature/phase-05-1-professional-ui. Captured the baseline dashboard, Jobs and Resume pages. The baseline overview only displayed health, and the Jobs page combined unrelated workflows in one column. The initial local registry and stored search were empty. The pre-redesign Phase 4 smoke passed stored keyword search with synthetic imports, confirming the empty result was a coverage issue in this checkout.
+
+The redesign adds a Jarvis shell and database-backed overview, dedicated discovery/saved/recommendations/preferences routes, accessible source and import dialogs, resume preview and profile editing. Additive backend contracts provide exact search counts, filters, current match metadata and saved counts. Existing listing and matching routes remain available. The accidental root `package-lock.json` is absent; the required `apps/web/package-lock.json` is retained.
+
+### Phase 5.1 verification
+
+- **Branch/checkpoint:** `feature/phase-05-1-professional-ui`, based on verified `phase-05-complete` commit `f6b378fd07569c77801b755cb93e4431b6838458`. Changes are local and uncommitted. No merge, push or Phase 6 work was performed.
+- **Frontend checks:** `npm run typecheck` PASS; `npm run lint` PASS. Standalone sandbox `npm run build` failed because Turbopack could not spawn/bind its CSS worker (`Operation not permitted`); the same failure reproduced in the escalated host execution. `npm run build -- --webpack` failed while parsing TypeScript `--showConfig`. The uncached production `docker compose build --no-cache web` PASS: Next.js 16.4.6/Turbopack compiled successfully, TypeScript passed, all 10 routes generated, and the image was produced. Thus production build is verified through the project container, while standalone host builders retain the noted environment/tooling failures.
+- **Browser and accessibility:** Local synthetic-only browser walkthrough PASS at 1440×900, 1920×1080, 1280×800, 768×1024 and 390×844. Overview, discovery/detail, recommendations/comparison, saved jobs, resume upload/preview/profile edit, preferences, source/import dialogs, and loading/empty/error states were exercised. No horizontal overflow; axe reported zero issues in the tested flows. Before/after screenshots are under `/tmp/jarvis-ui-review`, not in the repository.
+- **Integration/regression:** Compose API and web healthy; PostgreSQL and Redis healthy; migrations completed. Jobs, matching and resume integration smoke scripts PASS. Isolated PostgreSQL `TestPostgresMatching` and `TestPostgresDiscoveryLifecycle` PASS. Backend tests and race tests PASS. Browser search used synthetic stored records and verification cleanup restored job, resume, match-result and run counts to `0|0|0|0`.
+- **Job coverage finding:** Search filters the stored job database and successfully returned synthetic imported records. The actual local registry/search was empty before the walkthrough and returned to empty after cleanup, so this does not verify live employer board coverage. The prior Phase 4 public source integration remains the supported source path; LinkedIn/Naukri are not claimed as connected.
+- **Security/data:** No real candidate records were used in visual or browser fixtures. Resume preview is a bounded first-page PNG generated locally; font substitution is provided by the pinned Alpine Liberation Fonts package. Original files remain behind the existing private resume API. No migration or external service was added.
+
+### Phase 5.1 acceptance review
+
+- **PASS:** Cohesive application shell, dashboard, navigation, saved jobs, recommendations/comparison and settings use persisted API data. Upcoming modules are explicitly nonfunctional navigation entries.
+- **PASS:** Job search, filters, exact result count, paging, split details, source controls and manual import workflows operate against stored jobs; search availability depends on registered boards/imported data.
+- **PASS:** Resume upload, status, private PDF/DOCX preview, evidence/profile presentation, corrections and deletion work through the existing backend. Preview fallback fonts resolved the blank standard-font PDF fixture.
+- **PASS:** Responsive browser review at all five requested viewports, tested keyboard/dialog flows and axe checks found no issues in tested pages. Loading, empty and error states were captured and inspected.
+- **PASS:** Frontend typecheck/lint, uncached container production build, backend tests/race tests and existing discovery/matching/resume integration regressions passed. No Phase 1–5 regressions were observed in the executed checks.
+- **LIMITATION:** Host-only Turbopack and Webpack builds still fail as described above, while the uncached production container build succeeds. The job browser evaluation used synthetic records only; no live board coverage claim is made.
+
+Phase 5.1 is implemented and verified for the tested scope. The branch remains uncommitted pending user review. Phase 6 remains on hold and requires separate explicit approval.
+
+### Premium motion addendum — verified
+
+User approved additional motion/interaction refinement on the same uncommitted Phase 5.1 branch. The MIT Motion engine is pinned at 14.14.0 and a local Magic UI MIT `NumberTicker` adaptation is documented in `apps/web/src/components/workspace/NOTICE.md`. Motion Primitives examples informed the local disclosure pattern. No other animation dependency was added. Paid Motion+, restrictive Commons Clause sources and hosted v0 were excluded. Architecture, source review, and licensing decisions are documented in [DESIGN_SYSTEM.md](DESIGN_SYSTEM.md).
+
+- **Implementation:** Centralized `apps/web/src/lib/motion.ts` duration, easing, spring, variant, stagger, and progress definitions; `LazyMotion`/`domAnimation`; `MotionConfig reducedMotion="user"`; CSS reduced-motion rules. Added restrained motion for the welcome banner, database-backed number tickers, navigation and route selection, job selection/details, saves, match disclosures, dialogs, and existing upload status/progress. Existing server rendering and API data flows remain in use.
+- **Build/checks:** `npm run typecheck` PASS; `npm run lint` PASS. `docker compose build --no-cache web` PASS using Next.js 16.4.6/Turbopack, TypeScript, and all 11 routes. `git diff --check` PASS.
+- **Chrome/accessibility:** Synthetic fixture walkthrough PASS at 1440×900, 1920×1080, 1280×800, 768×1024, and 390×844, covering dashboard, search/detail, recommendations/comparison, saved jobs, resume preview/profile correction/version upload, settings, mobile navigation, empty/loading/error states. No horizontal overflow; Axe WCAG 2.1 A/AA returned zero violations for exercised screens/dialogs. Separate Chrome emulation confirmed `prefers-reduced-motion: reduce` and a 0.00001-second nav transition. Synthetic resumes, jobs and match records were removed by the fixture cleanup.
+- **Performance:** Local desktop Lighthouse on `/dashboard` remained Performance 100, Accessibility 100, FCP/LCP 0.2 s, TBT 0 ms, CLS 0. Total transfer was 194 KiB before and 244 KiB after; script transfer was 171,700 B before and 220,676 B after (+48,976 B). This measures the complete page bundle, including new interactive UI, and does not isolate Motion's package contribution. Figures are local synthetic measurements, not a production guarantee.
+- **Artifacts:** Before/after Chrome screenshots and Lighthouse output remain outside the repository under `/tmp/jarvis-ui-review/motion-before` and `/tmp/jarvis-ui-review/motion-after`. No video capture utility was available, so no recording was produced. See [design system motion notes](DESIGN_SYSTEM.md#motion-and-interaction-design) for details and limitations.
+
+Phase 5.1 and this motion addendum remain local and uncommitted on `feature/phase-05-1-professional-ui`. No commit, merge, push, or Phase 6 work was performed. Phase 6 remains on hold for explicit approval.
+
+### Welcome banner orbital enhancement — verified
+
+User requested a continuous orbital animation restricted to the existing welcome illustration. The current artwork was CSS-drawn circles with the Lucide compass rather than a standalone SVG. Preserved the 270×220 illustration region, 240px/174px rings, palette, centered 88px compass card, and banner copy/layout. Added orbit-specific timing to `motion.ts`: outer clockwise 24s, inner counterclockwise 16s, compass tilt −9°/+5° with a 4px float over a 5s seamless cycle. Each ring and its satellite are part of one transform group. A labeled pause/resume button, `useReducedMotion`, viewport observation, and document visibility listener control Motion playback without per-frame React state updates.
+
+- `npm run typecheck` PASS; `npm run lint` PASS.
+- `docker compose build --no-cache web` PASS; Next.js 16.4.6/Turbopack compiled and generated all 11 routes. The rebuilt web service became healthy.
+- Headless Chrome on the production Compose build PASS: measured +13.5° outer and −20.2° inner rotation over 0.9s; confirmed banner text bounds stay constant, pause/resume holds and resumes current positions, hidden-document pause/resume, viewport-exit pause/resume, and mobile 390px rendering without horizontal overflow. Pause control remains visible on mobile.
+- Visual captures: `/tmp/jarvis-ui-review/orbital/dashboard-1440x900.png` and `/tmp/jarvis-ui-review/orbital/dashboard-390x844.png` (outside Git).
+
+No extra animation dependency was installed. Other dashboard sections were untouched by this narrow orbital follow-up. The branch remains uncommitted; no commit, push, or Phase 6 work was performed.

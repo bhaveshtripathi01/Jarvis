@@ -251,6 +251,8 @@ func (s *Service) update(ctx context.Context, in settingsInput) (Settings, error
 }
 
 type Ranked struct {
+	Employment   string        `json:"employment,omitempty"`
+	Skills       []string      `json:"skills"`
 	Requirements *Requirements `json:"requirements,omitempty"`
 	JobID        string        `json:"jobId"`
 	JobRevision  string        `json:"jobRevision"`
@@ -282,7 +284,7 @@ func (s *Service) ranked(ctx context.Context, f filters) ([]Ranked, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT m.job_id,m.job_revision,m.extractor,m.profile_version,m.profile_revision,m.preference_id,m.config_id,
  CASE WHEN $10 THEN j.document-'description' ELSE j.document END,
  CASE WHEN $10 THEN m.result-'findings' ELSE m.result END,(saved.job_id IS NOT NULL),
- CASE WHEN $10 THEN NULL ELSE req.document END`+currentResults+`
+ req.document`+currentResults+`
  AND ($3='' OR m.eligibility=$3) AND m.confidence>=$4 AND m.score>=$5 AND (NOT $6 OR saved.job_id IS NOT NULL)
  AND (cardinality($7::text[])=0 OR m.job_id::text=ANY($7::text[]))
  ORDER BY CASE m.result->>'priority' WHEN 'high' THEN 0 WHEN 'review' THEN 1 ELSE 2 END,
@@ -305,10 +307,24 @@ func (s *Service) ranked(ctx context.Context, f filters) ([]Ranked, error) {
 		if err = json.Unmarshal(m, &r.Result); err != nil {
 			return nil, err
 		}
-		if req != nil {
-			if err = json.Unmarshal(req, &r.Requirements); err != nil {
-				return nil, err
+		var requirements Requirements
+		if err = json.Unmarshal(req, &requirements); err != nil {
+			return nil, err
+		}
+		r.Employment = requirements.Employment
+		r.Skills = []string{}
+		for _, item := range requirements.Items {
+			if item.Kind != "skill" || (item.Mode != "mandatory" && item.Mode != "preferred") {
+				continue
 			}
+			for _, option := range item.Options {
+				if len(r.Skills) < 8 && !slices.Contains(r.Skills, option) {
+					r.Skills = append(r.Skills, option)
+				}
+			}
+		}
+		if !f.summary {
+			r.Requirements = &requirements
 		}
 		out = append(out, r)
 	}

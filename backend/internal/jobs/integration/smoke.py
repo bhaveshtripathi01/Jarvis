@@ -46,7 +46,8 @@ try:
         "company": marker,
         "title": "Synthetic Platform Specialist",
         "location": "Example City",
-        "description": "Requirements\nPostgreSQL and Docker\nPreferred skills\nTerraform",
+        "description": "Employment type: Full-time\nExperience: 3 years\nRequirements\nPostgreSQL and Docker\nPreferred skills\nTerraform",
+        "workplace": "remote",
         "sourceUrl": source_url + "?utm_campaign=fixture",
         "applyUrl": source_url + "/apply",
     }
@@ -58,6 +59,13 @@ try:
     job = next(item for item in jobs if item["id"] == first["id"])
     assert job["verification"] == "unverified" and job["postedAt"] is None
     assert {item["kind"] for item in job["skills"]} == {"required", "preferred"}
+    browse = path + "?q=%22Synthetic%20Platform%20Specialist%22%20PostgreSQL&location=Example&workplace=remote&employment=full-time&experience=3"
+    browse = browse.replace("?q=", "/browse?q=")
+    filtered = call(browse + "&limit=1")
+    assert filtered["total"] == 1 and filtered["items"][0]["id"] == first["id"]
+    assert filtered["items"][0]["employment"] == "full-time" and filtered["items"][0]["experienceYears"] == 3
+    assert call(browse + "&offset=10") == {"total": 1, "items": []}
+
     items = call(path + "/" + first["id"])
     assert len(items) == 1 and items[0]["applyUrl"] == listing["applyUrl"]
     now = datetime.now(timezone.utc)

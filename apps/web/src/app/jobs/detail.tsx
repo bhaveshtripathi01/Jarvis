@@ -1,0 +1,78 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { ExternalLink, MapPin } from "lucide-react";
+import { Card } from "@/components/ui/card";
+import { CompanyMark, Pill, Skeleton } from "@/components/workspace/primitives";
+import { SaveJob } from "@/components/workspace/save-job";
+import { MotionDisclosure } from "@/components/workspace/disclosure";
+import { NumberTicker } from "@/components/workspace/number-ticker";
+import { api, date, providerNames, statuses, type Job, type Browse } from "./data";
+import { ScoreDetails, api as matchingApi, type Match } from "./matching";
+
+export function JobDetail({ id, item, exit, sync }: { id: string; item?: Job; exit: () => void; sync: () => void }) {
+  const [provenance, setProvenance] = useState<Job[]>();
+  const [match, setMatch] = useState<Match>();
+  const [saved, setSaved] = useState(item?.saved ?? false);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    void api<Job[]>("/" + id, undefined, controller.signal).then(setProvenance).catch((cause: Error) => {
+      if (!controller.signal.aborted) setError(cause.message);
+    });
+    void matchingApi<Match>("/matches/" + id, controller.signal).then(setMatch).catch(() => undefined);
+    if (item?.saved === undefined) {
+      void api<Browse>("/browse?status=all&saved=true&limit=1&job=" + id, undefined, controller.signal)
+        .then((data) => { if (!controller.signal.aborted) setSaved(data.items.some((v) => v.id === id)); }).catch(() => undefined);
+    }
+    return () => controller.abort();
+  }, [id, item?.saved, retry]);
+  const first = provenance?.find((entry) => entry.sourceKey === item?.sourceKey && entry.provider === item.provider) ?? provenance?.[0] ?? item;
+  const role = match?.requirements?.items;
+  return <Card className="job-detail space-y-4">
+    <button className="ui-button mobile-job-back" onClick={exit}>Back to job results</button>
+    {error && <p className="notice notice-error" role="alert">{error} <button className="underline" onClick={() => { setError(""); setRetry(retry + 1); }}>Retry</button></p>}
+    {!first ? !error && <div id="job-detail-title" tabIndex={-1}><Skeleton /></div> : <>
+      <header className="flex items-start gap-3">
+        <CompanyMark company={first.company} />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold text-muted-foreground">{first.company}</p>
+          <h2 id="job-detail-title" tabIndex={-1}>{first.title}</h2>
+        </div>
+        <SaveJob key={id} id={id} saved={item?.saved ?? saved} onChange={() => { setSaved(!(item?.saved ?? saved)); sync(); }} />
+      </header>
+      <div className="flex flex-wrap gap-2 text-sm text-muted-foreground">
+        <span className="inline-flex gap-1"><MapPin size={16} aria-hidden />{first.location || "Location unknown"}</span>
+        {first.workplace && <Pill>{first.workplace}</Pill>}{(item?.employment || match?.employment) && <Pill>{item?.employment || match?.employment}</Pill>}
+        {item?.experienceYears != null && <Pill>{item.experienceYears}+ years</Pill>}
+      </div>
+      <p className="text-sm text-muted-foreground">Published {first.postedAt ? date(first.postedAt) : "date unknown"} · {statuses[first.verification]}</p>
+      <div className="inline-actions">
+        <a className="ui-button ui-primary" href={first.applyUrl} target="_blank" rel="noopener noreferrer">Open application <ExternalLink size={15} aria-hidden /></a>
+        <a className="ui-button" href={first.sourceUrl} target="_blank" rel="noopener noreferrer">Original listing</a>
+      </div>
+      {match && <div className="inline-actions rounded-md bg-background p-2">
+        <Pill tone="accent"><NumberTicker value={match.match.score} suffix="/100" accessibleLabel={`${match.match.score} out of 100 compatibility`} /></Pill>
+        <span className="text-sm capitalize">{match.match.eligibility.replaceAll("_", " ")}</span>
+        <a className="section-link" href="#job-match-evidence">View match evidence</a>
+      </div>}
+      <div className="space-y-2 border-t border-border pt-3">
+        <h3>Job description</h3><p className="whitespace-pre-wrap text-sm leading-6">{first.description || "The source did not include a description."}</p>
+      </div>
+      {first.skills.length > 0 && <MotionDisclosure title="Recognized skills" count={first.skills.length}>
+        <ul className="mt-2 space-y-2 text-sm">{first.skills.map((skill) => <li key={skill.name + skill.kind}>
+          <Pill tone={skill.kind === "required" ? "accent" : "neutral"}>{skill.name}</Pill> · {skill.kind}
+          <p className="text-muted-foreground">{skill.evidence}</p></li>)}</ul>
+      </MotionDisclosure>}
+      {match && <section id="job-match-evidence" className="scroll-mt-20 space-y-2 border-t border-border pt-3"><h3>Match explanation</h3><ScoreDetails item={match} />
+        {role?.length ? <p className="text-sm text-muted-foreground">Review unverified requirements in the evidence breakdown.</p> : null}</section>}
+      {!match && <p className="text-sm text-muted-foreground">Current compatibility appears after matching runs for a selected resume.</p>}
+      {provenance?.length ? <MotionDisclosure title="Source history" count={provenance.length}><ul className="mt-2 space-y-2 text-sm">
+        {provenance.map((entry) => <li key={entry.provider + entry.board + entry.sourceKey}>
+          <a className="section-link" href={entry.sourceUrl} target="_blank" rel="noopener noreferrer">{providerNames[entry.provider]}{entry.board ? ` · ${entry.board}` : ""}</a>
+          <p className="text-muted-foreground">First seen {date(entry.firstSeenAt)} · Checked {date(entry.lastCheckedAt)}{entry.updatedAt && ` · Provider update ${date(entry.updatedAt)}`}</p>
+        </li>)}</ul></MotionDisclosure> : null}
+    </>}
+  </Card>;
+}

@@ -31,6 +31,7 @@ func (s *Service) Register(r *gin.Engine) {
 		c.Next()
 	})
 	g.GET("", s.handleList)
+	g.GET("/browse", s.browse)
 	g.GET("/:id", func(c *gin.Context) {
 		value, err := s.provenance(c.Request.Context(), c.Param("id"))
 		respond(c, 200, value, err)

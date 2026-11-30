@@ -31,6 +31,11 @@ func (s *Service) Register(router *gin.Engine) {
 	g := router.Group("/api/v1/matching", local)
 	g.GET("/preferences", s.getSettings)
 	g.PUT("/preferences", s.putSettings)
+	g.GET("/summary", func(c *gin.Context) {
+		var strong, saved int
+		err := s.db.QueryRowContext(c.Request.Context(), "SELECT (SELECT count(*) "+currentResults+" AND m.score>=80),(SELECT count(*) FROM matching_saved_jobs)", extractorVersion, algorithm).Scan(&strong, &saved)
+		respond(c, 200, gin.H{"strong": strong, "saved": saved}, err)
+	})
 	g.GET("/recommendations", s.listRanked)
 	g.GET("/compare", s.compare)
 	g.GET("/matches/:id", s.detail)

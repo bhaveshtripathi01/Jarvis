@@ -1,7 +1,16 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import { AnimatePresence } from "motion/react";
+import * as m from "motion/react-m";
 import { Card } from "@/components/ui/card";
+import { CompanyMark, Empty, Pill, Skeleton, TextLink } from "@/components/workspace/primitives";
+import { SaveJob } from "@/components/workspace/save-job";
+import { Dialog } from "@/components/workspace/dialog";
+import { MotionDisclosure } from "@/components/workspace/disclosure";
+import { NumberTicker } from "@/components/workspace/number-ticker";
+import { motionTransitions } from "@/lib/motion";
+import Link from "next/link";
 
 type Choice = { values?: string[]; strict?: boolean };
 const choiceFields = [
@@ -20,7 +29,7 @@ type Preferences = Partial<Record<ChoiceKey, Choice>> & {
   needsSponsorship?: boolean | null;
   confirmedExperienceMonths?: number | null;
 };
-type Settings = {
+export type Settings = {
   profileVersion: string;
   profileRevision: number;
   preferenceVersion: number;
@@ -39,7 +48,7 @@ type Finding = {
   candidateEvidence?: Source;
   candidateStatement?: string;
 };
-type Match = {
+export type Match = {
   jobId: string; jobRevision: string; profileRevision: number; preferenceVersion: number; scoringVersion: number;
   job: { title: string; company: string; location: string; workplace: string; applyUrl: string; url: string };
   match: {
@@ -48,6 +57,8 @@ type Match = {
     components: { name: string; value: number | null; weight: number; effectiveWeight: number; coverage: number }[];
   };
   saved: boolean;
+  employment?: string;
+  skills?: string[];
   requirements?: { items: Finding["requirement"][] };
 };
 type Run = { id: string; status: string; processed: number; retries: number; errorCode: string | null };
@@ -75,8 +86,8 @@ const errors: Record<string, string> = {
   NOT_FOUND: "This result is unavailable or being recomputed.",
   API_UNAVAILABLE: "The local matching API is unavailable.",
 };
-const button = "rounded border border-border px-3 py-2 text-sm hover:bg-muted disabled:opacity-50";
-const field = "w-full rounded border border-border bg-background px-2 py-1";
+const button = "ui-button";
+const field = "ui-field";
 const split = (s: FormDataEntryValue | null) => String(s ?? "").split("\n").map((v) => v.trim()).filter(Boolean);
 const triState = (value: FormDataEntryValue | null) => value === "yes" ? true : value === "no" ? false : null;
 const boolValue = (value: boolean | null | undefined) => value == null ? "" : value ? "yes" : "no";
@@ -86,7 +97,7 @@ class MatchError extends Error {
     super(errors[code ?? ""] ?? "The local matching request could not complete.");
   }
 }
-async function api<T>(path: string, signal?: AbortSignal, method = "GET", payload?: unknown): Promise<T> {
+export async function api<T>(path: string, signal?: AbortSignal, method = "GET", payload?: unknown): Promise<T> {
   const response = await fetch("/internal/matching" + path, {
     method, signal, cache: "no-store",
     headers: method === "GET" ? undefined : { "content-type": "application/json", "x-careerpilot-request": "1" },
@@ -99,19 +110,18 @@ async function api<T>(path: string, signal?: AbortSignal, method = "GET", payloa
   return response.json() as Promise<T>;
 }
 
-function ScoreDetails({ item }: { item: Match }) {
+export function ScoreDetails({ item }: { item: Match }) {
   const { job, match } = item;
   return <article className="space-y-3 rounded border border-border p-3">
     <h3 className="font-semibold">{job.title} · {job.company}</h3>
     <p>{match.explanation}</p>
-    <p className="text-sm">{match.score}/100 compatibility · {eligibility[match.eligibility]} · {match.confidence}% confidence · {match.coverage}% coverage</p>
+    <p className="text-sm"><NumberTicker value={match.score} suffix="/100" accessibleLabel={`${match.score} out of 100 compatibility`} /> · {eligibility[match.eligibility]} · {match.confidence}% confidence · {match.coverage}% coverage</p>
     <ul className="space-y-1 text-sm">
       {match.components.map((c, i) => <li key={c.name}>
         {components[i]} · {c.value == null ? "Not applicable" : `${c.value}/100 · ${c.effectiveWeight}% weight · ${c.coverage}% coverage`}
       </li>)}
     </ul>
-    <details>
-      <summary>Requirements and evidence</summary>
+    <MotionDisclosure title="Requirements and evidence" count={(match.findings ?? []).length}>
       <ul className="mt-2 space-y-2 text-sm">
         {(match.findings ?? []).map((finding, i) => <li key={i} className="border-t border-border pt-2">
           <p><strong>{finding.requirement.options?.join(" or ") ?? finding.requirement.kind.replaceAll("_", " ")}</strong>
@@ -123,16 +133,15 @@ function ScoreDetails({ item }: { item: Match }) {
           {finding.candidateStatement && <p className="break-words">Confirmed input · {finding.candidateStatement}</p>}
         </li>)}
       </ul>
-    </details>
-    {item.requirements?.items.length ? <details>
-      <summary>Extracted job requirements</summary>
+    </MotionDisclosure>
+    {item.requirements?.items.length ? <MotionDisclosure title="Extracted job requirements" count={item.requirements.items.length}>
       <ul className="mt-2 space-y-1 text-sm">
         {item.requirements.items.map((requirement, i) => <li key={i}>
           <strong>{requirement.kind.replaceAll("_", " ")}</strong> · {requirement.mode} · {requirement.evidence}
           {requirement.uncertain && " · Review wording"}
         </li>)}
       </ul>
-    </details> : null}
+    </MotionDisclosure> : null}
     <a href={job.applyUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline">Open application</a>
   </article>;
 }
@@ -154,7 +163,7 @@ function PreferenceForm({ settings, busy, submit }: {
         <textarea className={field} name={key} rows={2} maxLength={3200} defaultValue={p[key]?.values?.join("\n")} />
       </label>
       {hints[key] && <p className="text-xs text-muted-foreground">{hints[key]}</p>}
-      <label className="text-sm"><input type="checkbox" name={key + "Strict"} defaultChecked={p[key]?.strict} /> Strict</label>
+      <label className="text-sm"><input type="checkbox" name={key + "Strict"} aria-label={`Require ${label.toLowerCase()}`} defaultChecked={p[key]?.strict} /> Strict</label>
     </div>)}
     <label className="text-sm">Excluded companies
       <textarea className={field} name="excludedCompanies" rows={2} maxLength={3200} defaultValue={p.excludedCompanies?.join("\n")} />
@@ -197,7 +206,7 @@ function PreferenceForm({ settings, busy, submit }: {
   </form>;
 }
 
-export default function MatchingPanel() {
+export default function MatchingPanel({ preferencesOnly = false }: { preferencesOnly?: boolean }) {
   const [settings, setSettings] = useState<Settings>();
   const [jobs, setJobs] = useState<Match[]>([]);
   const [runs, setRuns] = useState<Run[]>([]);
@@ -283,15 +292,15 @@ export default function MatchingPanel() {
 
   const active = runs.find((run) => run.status === "running" || run.status === "queued");
   return <Card className="space-y-4">
-    <h2 className="text-lg font-semibold">Personalized recommendations</h2>
-    <p className="text-sm text-muted-foreground">Compatibility measures documented alignment. Review eligibility and evidence before applying.</p>
-    {error && <p role="alert" className="rounded border border-red-500/60 p-2">{error}</p>}
+    <div className="section-header"><h2>{preferencesOnly ? "Matching preferences" : "Personalized recommendations"}</h2>
+      {!preferencesOnly && <Link className="section-link" href="/settings">Career preferences</Link>}
+    </div>
+    {!preferencesOnly && <p className="text-sm text-muted-foreground">Compatibility measures documented alignment. Review eligibility and evidence before applying.</p>}
+    {error && <p role="alert" className="notice notice-error">{error}</p>}
     <p role="status" className="text-sm">{busy ? "Working…" : notice}</p>
-    {settings && <details>
-      <summary>Matching preferences and weights</summary>
-      <PreferenceForm key={`${settings.profileVersion}/${settings.preferenceVersion}/${settings.scoringVersion}`}
-        settings={settings} busy={busy} submit={savePreferences} />
-    </details>}
+    {preferencesOnly && (settings ? <PreferenceForm key={`${settings.profileVersion}/${settings.preferenceVersion}/${settings.scoringVersion}`}
+        settings={settings} busy={busy} submit={savePreferences} /> : loading && <Skeleton />)}
+    {!preferencesOnly && <>
     {settings?.profileVersion && <div className="flex flex-wrap gap-2">
       <button className={button} disabled={busy} onClick={() => void action(async () => {
         const run = await api<Run>("/runs", undefined, "POST");
@@ -325,20 +334,24 @@ export default function MatchingPanel() {
         <input type="checkbox" checked={saved} onChange={(e) => { setSaved(e.target.checked); setOffset(0); }} /> Saved jobs
       </label>
     </div>}
-    {loading ? <p role="status">Loading recommendations…</p> :
-      !settings?.profileVersion ? <p>Choose a processed resume in matching preferences to get recommendations.</p> :
-        jobs.length === 0 ? <p>{active ? "Matching in progress…" : "No current recommendations for these filters."}</p> :
+    {!preferencesOnly && picked.length >= 2 && <button className="ui-button ui-primary" onClick={() => setShowCompare(true)}>Compare {picked.length} jobs</button>}
+    {loading ? <Skeleton /> :
+      !settings?.profileVersion ? <Empty title="Set up recommendations" action={<TextLink href="/settings">Open settings</TextLink>}>Choose a processed resume and set your career preferences.</Empty> :
+        jobs.length === 0 ? <Empty title={active ? "Matching in progress" : "No current recommendations"}>Open jobs are ranked as matching completes. Try another filter or browse stored jobs.</Empty> :
         <ul className="space-y-3">{jobs.map((row) => <li key={row.jobId} className="border-t border-border pt-2">
-          <button className="text-left font-medium text-primary hover:underline" aria-expanded={open === row.jobId}
-            onClick={() => { setDetail(undefined); setOpen(open === row.jobId ? "" : row.jobId); }}>
-            {row.job.title} · {row.job.company}
-          </button>
-          <p className="text-sm">{row.match.score}/100 compatibility · {eligibility[row.match.eligibility]} · {row.match.confidence}% confidence · {row.match.priority} priority</p>
-          <div className="flex flex-wrap items-center gap-3">
-            <button className={button} disabled={busy} onClick={() => void action(async () => {
-              await api(`/matches/${row.jobId}/saved`, undefined, "PUT", { saved: !row.saved });
-              return row.saved ? "Job removed from saved jobs." : "Job saved.";
-            })}>{row.saved ? "Unsave job" : "Save job"}</button>
+          <div className="flex flex-wrap items-start gap-3">
+            <CompanyMark company={row.job.company} />
+            <div className="min-w-0 flex-1">
+              <button className="job-title text-left" aria-expanded={open === row.jobId}
+                onClick={() => { setDetail(undefined); setOpen(open === row.jobId ? "" : row.jobId); }}>{row.job.title}</button>
+              <p className="break-words text-sm text-muted-foreground">{row.job.company} · {row.job.location || "Location unknown"}{row.employment ? " · " + row.employment : ""}</p>
+            </div>
+            <Pill tone="accent"><NumberTicker value={row.match.score} suffix="/100" accessibleLabel={`${row.match.score} out of 100 compatibility`} /></Pill>
+            <SaveJob id={row.jobId} saved={row.saved} onChange={() => setRefresh((value) => value + 1)} />
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-3">
+            <Pill tone={row.match.eligibility === "eligible" ? "success" : row.match.eligibility === "confirmed_mismatch" ? "warning" : "neutral"}>{eligibility[row.match.eligibility]}</Pill>
+            <span className="text-sm text-muted-foreground">{row.match.confidence}% confidence · {row.match.priority} priority</span>
             <label className="text-sm"><input type="checkbox" checked={picked.includes(row.jobId)}
               disabled={picked.length >= 3 && !picked.includes(row.jobId)}
               onChange={(e) => {
@@ -346,19 +359,24 @@ export default function MatchingPanel() {
                 setPicked((values) => e.target.checked ? [...values, row.jobId] : values.filter((v) => v !== row.jobId));
               }} /> Compare</label>
           </div>
-          {open === row.jobId && (detail && detail.jobId === row.jobId ? <ScoreDetails item={detail} /> :
-            <p className="text-sm" role="status">Loading current evidence…</p>)}
+          <AnimatePresence initial={false}>
+            {open === row.jobId && <m.div key={row.jobId} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }} transition={motionTransitions.standard} className="overflow-hidden">
+              <div className="pt-2">{detail && detail.jobId === row.jobId ? <ScoreDetails item={detail} /> :
+                <p className="text-sm" role="status">Loading current evidence…</p>}</div>
+            </m.div>}
+          </AnimatePresence>
         </li>)}</ul>}
     <div className="flex flex-wrap gap-2">
       {offset > 0 && <button className={button} onClick={() => setOffset(offset - 15)}>Previous recommendations</button>}
       {jobs.length === 15 && <button className={button} onClick={() => setOffset(offset + 15)}>More recommendations</button>}
-      {picked.length >= 2 && <button className={button} onClick={() => setShowCompare(!showCompare)}>
-        {showCompare ? "Hide comparison" : `Compare ${picked.length} jobs`}
-      </button>}
     </div>
-    {showCompare && <div className="grid gap-3 lg:grid-cols-2" aria-label="Job comparison">
-      {comparison.length ? comparison.map((row) => <ScoreDetails key={row.jobId} item={row} />) :
-        <p role="status">Waiting for current results for all selected jobs.</p>}
-    </div>}
+    {showCompare && <Dialog title="Compare recommendations" wide close={() => setShowCompare(false)}>
+      <div className="grid gap-3 md:grid-cols-2" aria-label="Job comparison">
+        {comparison.length ? comparison.map((row) => <ScoreDetails key={row.jobId} item={row} />) :
+          <p role="status">Waiting for current results for all selected jobs.</p>}
+      </div>
+    </Dialog>}
+    </>}
   </Card>;
 }

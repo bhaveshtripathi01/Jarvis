@@ -16,7 +16,7 @@ WORKDIR /
 ENTRYPOINT ["careerpilot-migrate"]
 
 FROM alpine:3.23.4 AS api
-RUN apk add --no-cache poppler-utils=25.12.0-r0 tesseract-ocr=5.5.1-r0 tesseract-ocr-data-eng=5.5.1-r0 && \
+RUN apk add --no-cache poppler-utils=25.12.0-r0 tesseract-ocr=5.5.1-r0 tesseract-ocr-data-eng=5.5.1-r0 font-liberation=2.1.5-r2 && \
     install -d -m 0700 -o 65532 -g 65532 /private/resumes
 USER 65532:65532
 COPY --from=build /out/api /usr/local/bin/careerpilot-api

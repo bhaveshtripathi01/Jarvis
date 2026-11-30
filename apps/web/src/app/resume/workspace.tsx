@@ -1,7 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useReducedMotion } from "motion/react";
+import * as m from "motion/react-m";
 import { Card } from "@/components/ui/card";
+import { UploadCloud, FileText, Download, Trash2 } from "lucide-react";
+import { Empty, PageHeading, Pill, Skeleton } from "@/components/workspace/primitives";
+import { Dialog } from "@/components/workspace/dialog";
+import { MotionDisclosure } from "@/components/workspace/disclosure";
+import ResumeDocument from "./document";
+import { motionTransitions } from "@/lib/motion";
 
 type Version = {
   id: string;
@@ -10,6 +18,8 @@ type Version = {
   filename: string;
   status: "pending" | "processing" | "ready" | "failed";
   errorCode?: string;
+  mime?: string;
+  createdAt: string;
 };
 type Source = { page?: number; paragraph: number; text: string };
 type Claim = {
@@ -65,11 +75,12 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return (response.status === 204 ? undefined : await response.json()) as T;
 }
 
-const field = "w-full rounded border border-border bg-background px-2 py-1";
-const action = "rounded border border-border px-3 py-2 text-sm hover:bg-muted disabled:opacity-50";
+const field = "ui-field";
+const action = "ui-button";
 const versionPath = (v: Version) => `/${v.resumeId}/versions/${v.id}`;
 
 export default function ResumeWorkspace() {
+  const reducedMotion = useReducedMotion();
   const [items, setItems] = useState<Version[]>([]);
   const [versions, setVersions] = useState<Version[]>([]);
   const [selected, setSelected] = useState<Version>();
@@ -82,14 +93,17 @@ export default function ResumeWorkspace() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [replace, setReplace] = useState(false);
+  const [progress, setProgress] = useState<number>();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [offset, setOffset] = useState(0);
   const [versionOffset, setVersionOffset] = useState(0);
+  const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
     let active = true;
     Promise.all([request<Version[]>(`?limit=25&offset=${offset}`), request<{ maxBytes: number }>("/limits")])
       .then(([list, limits]) => {
-        if (active) { setItems(list); setMaxBytes(limits.maxBytes); }
+        if (active) { setItems(list); setMaxBytes(limits.maxBytes); setSelected((previous) => previous ?? list[0]); }
       }).catch((err: Error) => { if (active) setError(err.message); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -159,7 +173,28 @@ export default function ResumeWorkspace() {
     const form = new FormData();
     form.append("file", file);
     void actionCall(async () => {
-      const version = await request<Version>(target, { method: "POST", body: form });
+      setProgress(0);
+      let version: Version;
+      try {
+        version = await new Promise<Version>((resolve, reject) => {
+          const upload = new XMLHttpRequest();
+          upload.open("POST", base + target);
+          upload.setRequestHeader("x-careerpilot-request", "1");
+          upload.timeout = 30000;
+          upload.upload.onprogress = (event) => {
+            if (event.lengthComputable) setProgress(Math.round(event.loaded * 100 / event.total));
+          };
+          upload.onerror = upload.ontimeout = () => reject(new Error(messages.API_UNAVAILABLE));
+          upload.onload = () => {
+            try {
+              const data = JSON.parse(upload.responseText);
+              if (upload.status >= 200 && upload.status < 300) resolve(data as Version);
+              else reject(new Error(messages[data.code] ?? "The upload could not complete."));
+            } catch { reject(new Error("The upload could not complete.")); }
+          };
+          upload.send(form);
+        });
+      } finally { setProgress(undefined); }
       select(version);
       setReplace(false);
       setVersionOffset(0);
@@ -176,49 +211,22 @@ export default function ResumeWorkspace() {
     });
   }
 
+  const sections = new Set(profile?.claims.map((claim) => claim.section) ?? []);
+  const excerpts = new Map<string, string>();
+  for (const claim of profile?.claims ?? []) {
+    if (claim.evidence) excerpts.set(`${claim.evidence.page ?? ""}:${claim.evidence.paragraph}`, claim.evidence.text);
+  }
+
   return (
-    <div className="space-y-6">
-      <h1 className="text-3xl font-semibold">Resumes</h1>
-      <Card className="space-y-3">
-        <h2 className="text-lg font-semibold">Upload resume</h2>
-        <p className="text-sm text-muted-foreground">PDF or DOCX{maxBytes ? `, up to ${(maxBytes / 1048576).toFixed(1)} MiB` : ""}. Files and extraction stay on this computer.</p>
-        {selected && <label className="flex gap-2 text-sm">
-          <input type="checkbox" checked={replace} onChange={(event) => setReplace(event.target.checked)} />
-          Add a version to the selected resume
-        </label>}
-        <div className="rounded border border-dashed border-border p-4"
-          onDragOver={(event) => event.preventDefault()}
-          onDrop={(event) => { event.preventDefault(); if (!busy && event.dataTransfer.files[0]) upload(event.dataTransfer.files[0]); }}>
-          <label className="block space-y-2">
-            <span className="block text-sm">Drop a file here or choose one</span>
-            <input type="file" accept=".pdf,.docx" disabled={busy} onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (file) upload(file);
-            }} />
-          </label>
-        </div>
-      </Card>
-      {error && <p role="alert" className="rounded border border-red-500/60 p-3">{error}</p>}
-      <p role="status" className="text-sm">{busy ? "Saving or uploading…" : notice}</p>
-      <Card className="space-y-3">
-        <h2 className="text-lg font-semibold">Saved resumes</h2>
-        {loading ? <p>Loading resumes…</p> : items.length === 0 ? <p>No resumes on this page.</p> :
-          <ul className="space-y-2">{items.map((item) => <li key={item.resumeId}>
-            <button className={action} aria-pressed={parent === item.resumeId} disabled={busy} onClick={() => select(item)}>
-              {item.filename}
-            </button>
-          </li>)}</ul>}
-        <div className="flex gap-2">
-          {offset > 0 && <button className={action} onClick={() => setOffset(offset - 25)}>Previous resumes</button>}
-          {items.length === 25 && <button className={action} onClick={() => setOffset(offset + 25)}>More resumes</button>}
-        </div>
-      </Card>
+    <div className="space-y-4">
+      <PageHeading title="My Resume" description="Review the experience and skills Jarvis extracted from your resume." />
+      <div className="resume-grid">
+      <div className="space-y-4">
       {selected && <Card className="space-y-4">
         <h2 className="break-words text-lg font-semibold">{selected.filename}</h2>
         <div className="flex flex-wrap items-center gap-3">
           <label>Version{" "}
-            <select className="rounded border border-border bg-background p-1" value={selected.id}
+            <select className="ui-field max-w-56" value={selected.id}
               onChange={(event) => select(versions.find((version) => version.id === event.target.value))}>
               {!versions.some((version) => version.id === selected.id) && <option value={selected.id}>{selected.number}</option>}
               {versions.map((version) => <option key={version.id} value={version.id}>{version.number} — {version.filename}</option>)}
@@ -226,17 +234,15 @@ export default function ResumeWorkspace() {
           </label>
           {versionOffset > 0 && <button className={action} onClick={() => setVersionOffset(versionOffset - 25)}>Newer versions</button>}
           {versions.length === 25 && <button className={action} onClick={() => setVersionOffset(versionOffset + 25)}>Older versions</button>}
-          <a className={action} href={base + selectedPath + "/file"}>Download original</a>
-          <button className={action} disabled={busy} onClick={() => {
-            if (!window.confirm("Delete this resume, all versions, and all saved profiles?")) return;
-            void actionCall(async () => {
-              await request(`/${selected.resumeId}`, { method: "DELETE" });
-              select();
-              setItems(await request<Version[]>(`?limit=25&offset=${offset}`));
-            });
-          }}>Delete resume</button>
+          <a className={action} href={base + selectedPath + "/file"}><Download size={15} aria-hidden /> Download original</a>
+          <button className={action} disabled={busy} onClick={() => setConfirmDelete(true)}><Trash2 size={15} aria-hidden /> Delete resume</button>
         </div>
-        <p role="status">Processing status: <span className="capitalize">{selected.status}</span></p>
+        <div className="inline-actions"><Pill tone={selected.status === "ready" ? "success" : selected.status === "failed" ? "danger" : "accent"}><span className="capitalize">{selected.status}</span></Pill>
+          <p className="text-sm text-muted-foreground">Uploaded {new Date(selected.createdAt).toLocaleDateString()}</p>
+        </div>
+        {(selected.status === "pending" || selected.status === "processing") && <div className="grid gap-2" role="status" aria-live="polite">
+          <p className="text-sm text-muted-foreground">Extracting your profile locally…</p><div className="processing-progress" aria-hidden="true" />
+        </div>}
         {selected.status === "failed" && <div className="space-y-2">
           <p>{messages[selected.errorCode ?? ""] ?? "Local processing failed."}</p>
           <button className={action} disabled={busy} onClick={() => void actionCall(async () => {
@@ -245,16 +251,69 @@ export default function ResumeWorkspace() {
         </div>}
         {selected.status === "ready" && !profile && <p role="status">Loading profile…</p>}
       </Card>}
+      {selected && profile && <ResumeDocument key={selected.id} base={base + selectedPath}
+        isPDF={selected.mime === "application/pdf" || /\.pdf$/i.test(selected.filename)}
+        excerpts={[...excerpts].map(([key, text]) => ({ key, text }))} />}
+      <Card id="upload" className="space-y-3">
+        <h2 className="text-lg font-semibold">Upload resume</h2>
+        <p className="text-sm text-muted-foreground">PDF or DOCX{maxBytes ? `, up to ${(maxBytes / 1048576).toFixed(1)} MiB` : ""}. Files and extraction stay on this computer.</p>
+        {selected && <label className="flex gap-2 text-sm">
+          <input type="checkbox" checked={replace} onChange={(event) => setReplace(event.target.checked)} />
+          Add a version to the selected resume
+        </label>}
+        <m.div className={`upload-drop ${dragging ? "upload-drop-active" : ""}`}
+          animate={{ scale: dragging ? 1.006 : 1, backgroundColor: dragging ? "#eeecff" : "#f8f7ff", borderColor: dragging ? "#5145d9" : "#a69eeb" }}
+          transition={motionTransitions.quick}
+          onDragEnter={(event) => { event.preventDefault(); setDragging(true); }}
+          onDragOver={(event) => event.preventDefault()}
+          onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
+          onDrop={(event) => { event.preventDefault(); setDragging(false); if (!busy && event.dataTransfer.files[0]) upload(event.dataTransfer.files[0]); }}>
+          <span className="empty-icon"><UploadCloud size={21} aria-hidden /></span>
+          <strong className="text-sm">Drag a resume here</strong>
+          <label className="ui-button ui-primary cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary">
+            <span>Choose file</span>
+            <input className="sr-only" type="file" accept=".pdf,.docx" disabled={busy} onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (file) upload(file);
+            }} />
+          </label>
+        </m.div>
+        {progress != null && <div className="ui-label" role="progressbar" aria-label="Resume upload" aria-valuemin={0} aria-valuemax={100}
+          aria-valuenow={progress} aria-valuetext={`Uploading ${progress} percent`}>
+          <span>Uploading · {progress}%</span><div className="upload-progress-track"><m.span initial={reducedMotion ? false : { scaleX: 0 }}
+            style={reducedMotion ? { width: `${progress}%` } : undefined} animate={{ scaleX: reducedMotion ? 1 : progress / 100 }} transition={motionTransitions.quick} /></div>
+        </div>}
+      </Card>
+      {error && <p role="alert" className="notice notice-error">{error}</p>}
+      {(busy || notice) && <p role="status" className="notice">{busy ? "Saving or uploading…" : notice}</p>}
+      <Card className="space-y-3">
+        <h2 className="text-lg font-semibold">Saved resumes</h2>
+        {loading ? <Skeleton rows={1} /> : items.length === 0 ? <Empty title="No resumes on this page">Your uploads stay in this local workspace.</Empty> :
+          <ul className="space-y-2">{items.map((item) => <li key={item.resumeId}>
+            <button className={action} aria-pressed={parent === item.resumeId} disabled={busy} onClick={() => select(item)}>
+              <FileText size={16} aria-hidden /><span className="min-w-0 break-all">{item.filename}</span>
+            </button>
+          </li>)}</ul>}
+        <div className="flex gap-2">
+          {offset > 0 && <button className={action} onClick={() => setOffset(offset - 25)}>Previous resumes</button>}
+          {items.length === 25 && <button className={action} onClick={() => setOffset(offset + 25)}>More resumes</button>}
+        </div>
+      </Card>
+      </div>
+      <div className="min-w-0">
+      {!profile && <Card><Empty title={selected ? "Candidate profile" : "Your extracted profile"}>
+        {selected ? "Profile fields appear when extraction is ready." : "Upload a resume to review your skills, experience, and their source evidence."}
+      </Empty></Card>}
       {profile && <Card className="space-y-4">
         <h2 className="text-lg font-semibold">Candidate profile</h2>
-        <p className="text-sm">Revision {profile.revision} · {profile.reviewed ? "Reviewed" : "Needs review"} · {profile.experienceMonths} months with usable dates</p>
+        <p className="text-sm text-muted-foreground">{sections.size} profile sections present · Revision {profile.revision} · {profile.reviewed ? "Reviewed" : "Needs review"} · {profile.experienceMonths} months with usable dates</p>
         {profile.warnings.map((warning) => <p className="text-sm" key={warning}>{warning}</p>)}
         {Object.entries(labels).map(([section, label]) => {
           const claims = profile.claims.map((claim, index) => ({ claim, index })).filter(({ claim }) => claim.section === section);
           if (!claims.length) return null;
           const categories = section === "skills" ? [...new Set(claims.map(({ claim }) => claim.category ?? "Other skills"))] : [label];
-          return <section key={section} className="space-y-2">
-            <h3 className="font-semibold">{label}</h3>
+          return <MotionDisclosure key={section} title={label} count={claims.length} className="space-y-2" defaultOpen={section === "name" || section === "skills"}>
             {categories.map((category) => <div className="space-y-2" key={category}>
               {section === "skills" && <h4 className="text-sm font-medium">{category}</h4>}
               {claims.filter(({ claim }) => section !== "skills" || (claim.category ?? "Other skills") === category).map(({ claim, index }) => {
@@ -276,14 +335,13 @@ export default function ResumeWorkspace() {
                     <label><input type="checkbox" checked={edit?.remove ?? false} onChange={(event) => update(index, claim, { remove: event.target.checked })} /> Remove</label>
                   </div>
                   {!!claim.relatedSkills?.length && <p className="text-sm">Related technologies: {claim.relatedSkills.join(", ")}</p>}
-                  {claim.evidence && <details className="text-sm">
-                    <summary>{claim.origin === "user" ? "Original source for corrected claim" : "Source evidence"}</summary>
+                  {claim.evidence && <MotionDisclosure title={claim.origin === "user" ? "Original source for corrected claim" : "Source evidence"}>
                     <p className="mt-1 break-words">{claim.evidence.page ? `Page ${claim.evidence.page}, line` : "Paragraph"} {claim.evidence.paragraph}: {claim.evidence.text}</p>
-                  </details>}
+                  </MotionDisclosure>}
                 </div>;
               })}
             </div>)}
-          </section>;
+          </MotionDisclosure>;
         })}
         <div className="space-y-2">
           <h3 className="font-semibold">Add missing information</h3>
@@ -296,7 +354,7 @@ export default function ResumeWorkspace() {
             <textarea className={field} maxLength={1000} value={added.value} onChange={(event) => setAdded({ ...added, value: event.target.value })} />
           </label>
         </div>
-        <button className={action} disabled={busy} onClick={() => void actionCall(async () => {
+        <button className="ui-button ui-primary" disabled={busy} onClick={() => void actionCall(async () => {
           const updates = added.value.trim() ? [...edits, added] : edits;
           const result = await request<Profile>(selectedPath + "/profile", {
             method: "PATCH", headers: { "content-type": "application/json" },
@@ -308,6 +366,22 @@ export default function ResumeWorkspace() {
           setNotice("Reviewed profile saved.");
         })}>Save reviewed profile</button>
       </Card>}
+      </div>
+      </div>
+      {confirmDelete && selected && <Dialog title="Delete this resume?" close={() => setConfirmDelete(false)}>
+        <p className="text-sm text-muted-foreground">All versions, extracted profiles, and associated matches for this resume will be removed.</p>
+        <div className="inline-actions mt-4">
+          <button type="button" className="ui-button" onClick={() => setConfirmDelete(false)}>Keep resume</button>
+          <button type="button" className="ui-button border-red-300 text-red-800" disabled={busy} onClick={() => {
+            setConfirmDelete(false);
+            void actionCall(async () => {
+              await request(`/${selected.resumeId}`, { method: "DELETE" }); select();
+              setItems(await request<Version[]>(`?limit=25&offset=${offset}`));
+              setNotice("Resume deleted.");
+            });
+          }}>Delete resume</button>
+        </div>
+      </Dialog>}
     </div>
   );
 }

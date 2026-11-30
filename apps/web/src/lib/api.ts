@@ -46,3 +46,16 @@ export async function getReadiness(): Promise<Readiness> {
 
   return { status: "unreachable" };
 }
+
+export async function readLocal<T>(path: string): Promise<T | null> {
+  const base = process.env.API_BASE_URL ?? "http://127.0.0.1:8080";
+  try {
+    const response = await fetch(new URL("/api/v1/" + path, base), {
+      cache: "no-store", redirect: "error", signal: AbortSignal.timeout(6000),
+      headers: { "X-CareerPilot-Local": "1" },
+    });
+    return response.ok ? await response.json() as T : null;
+  } catch {
+    return null;
+  }
+}

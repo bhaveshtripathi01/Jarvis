@@ -48,7 +48,7 @@ if original["profileVersion"] or original["paused"]:
 resume_id = None
 changed = False
 try:
-    assert b"Personalized recommendations" in call("/jobs")
+    assert b"Personalized recommendations" in call("/recommendations")
     assert b"All services operational" in call("/dashboard")
     assert call(root + "/preferences", extra={"Origin": "https://external.example"}, status=403)["code"] == "LOCAL_ACCESS_REQUIRED"
     assert call(root + "/recommendations?confidence=101", status=400)["code"] == "INVALID_REQUEST"
@@ -94,7 +94,10 @@ try:
     assert rows[0]["jobId"] == first and rows[0]["match"]["eligibility"] == "eligible"
     assert any(f.get("candidateEvidence") and f["state"] == "matched" for f in rows[0]["match"]["findings"])
     assert any(f["state"] == "not_evidenced" for f in call(root + f"/matches/{second}/gaps"))
+    count = call(root + "/summary")["saved"]
     call(root + f"/matches/{first}/saved", "PUT", {"saved": True})
+    assert call(root + "/summary")["saved"] == count + 1
+    assert any(item["id"] == first for item in call("/internal/jobs/browse?saved=true&status=all")["items"])
     assert any(item["jobId"] == first for item in call(root + "/recommendations?saved=true&confidence=1"))
     patched = call(resume_path + "/profile", "PATCH", {"revision": 1, "edits": [{"section": "skills", "value": "Python"}]})
     assert patched["revision"] == 2

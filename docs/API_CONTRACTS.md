@@ -83,3 +83,9 @@ Under `/api/v1/matching` and the scoped `/internal/matching` web proxy, use the 
 | `POST /runs/:id/cancel` | Cancel an active run and pause automatic processing until refresh or settings change. |
 
 Current result reads omit stale drafts. A mismatched detail or comparison may return 404 while work is pending. A manual run without a selected processed resume returns 409 with `PROFILE_REQUIRED`.
+
+## Phase 5.1 workspace additions
+
+- `GET /api/v1/jobs/browse` returns `items` and the exact filtered canonical `total`, including when the requested page is empty. In addition to keyword, status and pagination, it accepts location text, provider, workplace, employment, publication window, maximum required minimum years (`experience`), minimum current score, saved state, sort order and a specific canonical job ID. Missing employment and experience metadata remains unknown.
+- `GET /api/v1/matching/summary` returns exact saved-job and current compatibility ≥80 counts. Recommendation summaries include recognized requirement skill names and employment when available.
+- `GET /api/v1/resumes/:id/versions/:version/preview` returns a bounded first-page PNG for a ready PDF. It uses the existing local access checks and no-store header. Other originals continue to use the attachment download route.

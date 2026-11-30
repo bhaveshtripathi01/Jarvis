@@ -209,12 +209,12 @@ const canonicalOpenSQL = `EXISTS (SELECT 1 FROM job_listings other WHERE other.j
 const jobFields = `j.id,s.provider,s.board,l.source_key,l.company,l.title,l.location,l.workplace,l.description,l.source_url,l.apply_url,
  l.posted_at,l.updated_at,l.expires_at,j.first_seen_at,l.last_checked_at,l.skills,`
 
-func scanJob(row scanner) (Job, error) {
+func scanJob(row scanner, extra ...any) (Job, error) {
 	var j Job
 	var raw []byte
 	var open, enabled bool
 	var missing int
-	err := row.Scan(&j.ID, &j.Provider, &j.Board, &j.SourceKey, &j.Company, &j.Title, &j.Location, &j.Workplace, &j.Description, &j.URL, &j.Apply, &j.Posted, &j.Updated, &j.Expires, &j.FirstSeen, &j.LastChecked, &raw, &open, &enabled, &missing)
+	err := row.Scan(append([]any{&j.ID, &j.Provider, &j.Board, &j.SourceKey, &j.Company, &j.Title, &j.Location, &j.Workplace, &j.Description, &j.URL, &j.Apply, &j.Posted, &j.Updated, &j.Expires, &j.FirstSeen, &j.LastChecked, &raw, &open, &enabled, &missing}, extra...)...)
 	if err != nil {
 		return j, err
 	}
