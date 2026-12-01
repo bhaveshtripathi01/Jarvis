@@ -5,7 +5,7 @@ function localHost(request: NextRequest) {
   return /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/i.test(host) ? host : null;
 }
 
-export function localProxy(resource: "resumes" | "jobs" | "matching", allowed: (path: string) => boolean) {
+export function localProxy(resource: "resumes" | "jobs" | "matching" | "screenshots", allowed: (path: string) => boolean) {
   return async function proxy(request: NextRequest, context: { params: Promise<{ segments?: string[] }> }) {
     const host = localHost(request);
     const origin = request.headers.get("origin");
@@ -13,11 +13,11 @@ export function localProxy(resource: "resumes" | "jobs" | "matching", allowed: (
     const mutation = request.method !== "GET";
     if (!host || crossSite || (origin && origin !== `http://${host}` && origin !== `https://${host}`) ||
         (mutation && request.headers.get("x-careerpilot-request") !== "1")) {
-      return Response.json({ code: "LOCAL_ACCESS_REQUIRED" }, { status: 403 });
+      return Response.json({ code: "LOCAL_ACCESS_REQUIRED" }, { status: 403, headers: { "cache-control": "no-store" } });
     }
     const path = (await context.params).segments?.join("/") ?? "";
     if (!allowed(path)) {
-      return Response.json({ code: "NOT_FOUND" }, { status: 404 });
+      return Response.json({ code: "NOT_FOUND" }, { status: 404, headers: { "cache-control": "no-store" } });
     }
     const base = process.env.API_BASE_URL ?? "http://127.0.0.1:8080";
     const target = new URL(`/api/v1/${resource}${path ? `/${path}` : ""}`, base);
@@ -42,7 +42,7 @@ export function localProxy(resource: "resumes" | "jobs" | "matching", allowed: (
         "x-content-type-options": "nosniff",
         "referrer-policy": "no-referrer",
       });
-      for (const name of ["content-type", "content-disposition", "content-security-policy"]) {
+      for (const name of ["content-type", "content-disposition", "content-security-policy", "cross-origin-resource-policy"]) {
         const value = upstream.headers.get(name);
         if (value) responseHeaders.set(name, value);
       }

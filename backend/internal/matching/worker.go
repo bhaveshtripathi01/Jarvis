@@ -15,7 +15,7 @@ import (
 const batchSize = 24
 const maxRetries = 3
 
-const pendingJobs = ` FROM matching_open_jobs o WHERE NOT EXISTS(
+const pendingFilter = ` WHERE NOT EXISTS(
  SELECT 1 FROM matching_results m WHERE m.job_id=o.job_id AND m.job_revision=o.matching_revision AND
  m.profile_version=$1 AND m.profile_revision=$2 AND m.preference_id=$3 AND m.config_id=$4 AND m.extractor=$5)`
 
@@ -56,7 +56,7 @@ func (s *Service) plan(ctx context.Context, manual bool) (Run, error) {
 		return Run{}, err
 	}
 	var pending bool
-	if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1"+pendingJobs+")", append(i.args(), extractorVersion)...).Scan(&pending); err != nil {
+	if err = tx.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM matching_open_jobs o"+pendingFilter+")", append(i.args(), extractorVersion)...).Scan(&pending); err != nil {
 		return Run{}, err
 	}
 	if !manual {
@@ -223,7 +223,18 @@ func (s *Service) batch(ctx context.Context, l lease) error {
 	if err = json.Unmarshal(raw, &profile); err != nil {
 		return err
 	}
-	rows, err := tx.QueryContext(ctx, `WITH pending AS (SELECT o.job_id,o.matching_revision`+pendingJobs+` ORDER BY o.job_id LIMIT $6)
+	// Give a few recent jobs an early turn while reserving the rest of each
+	// batch for the oldest pending jobs. A new import need not wait behind
+	// the initial catalog, and sustained discovery cannot starve the backlog.
+	rows, err := tx.QueryContext(ctx, `WITH recent AS MATERIALIZED (
+ SELECT o.job_id,o.matching_revision FROM matching_open_jobs o JOIN jobs seen ON seen.id=o.job_id`+pendingFilter+`
+ AND seen.first_seen_at>=now()-interval '2 minutes'
+ ORDER BY seen.first_seen_at DESC,o.job_id LIMIT 4
+ ), older AS (
+ SELECT o.job_id,o.matching_revision FROM matching_open_jobs o JOIN jobs seen ON seen.id=o.job_id`+pendingFilter+`
+ AND NOT EXISTS (SELECT 1 FROM recent WHERE recent.job_id=o.job_id)
+ ORDER BY seen.first_seen_at,o.job_id LIMIT ($6-(SELECT count(*) FROM recent))
+ ), pending AS (SELECT * FROM recent UNION ALL SELECT * FROM older)
  SELECT p.job_id,p.matching_revision,j.document,r.document FROM pending p JOIN matching_job_revisions j ON j.id=p.matching_revision
  LEFT JOIN matching_requirements r ON r.job_revision=p.matching_revision AND r.extractor=$5 ORDER BY p.job_id`,
 		append(l.args(), extractorVersion, batchSize)...)

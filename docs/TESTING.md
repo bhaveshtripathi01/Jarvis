@@ -81,3 +81,16 @@ Run `go test -mod=readonly -v ./internal/matching` from `backend` for the labele
 ## Phase 5.2 verification
 
 From the repository root, run `python3 backend/internal/jobs/integration/live_discovery.py` to enable the selected verification sources and queue bounded public syncs. The script keeps public catalog data. Use `--report-only` to report local results without queuing syncs. Add `--match` on a workspace with no selected or paused profile to verify automatic ranking with the repository's synthetic DOCX. The script restores preferences and deletes the synthetic resume afterward.
+
+## Phase 6 screenshot verification
+
+Generate fictional PNG/JPEG records outside Git with the development-only Pillow and Liberation Sans tooling, then run the local Compose check from the repository root:
+
+```sh
+python3 backend/internal/screenshots/integration/fixtures.py /tmp/careerpilot-phase6-fixtures
+python3 backend/internal/screenshots/integration/smoke.py /tmp/careerpilot-phase6-fixtures
+CAREERPILOT_PHASE6_BROWSER=backend/internal/screenshots/integration/browser.mjs \
+  python3 backend/internal/screenshots/integration/smoke.py /tmp/careerpilot-phase6-fixtures
+```
+
+The smoke uses a temporary synthetic resume and requires no active or paused matching profile. `--evaluate-only` runs validation and OCR measurement without selecting a profile. Exact-match precision and recall compare titles, job IDs, and potential email candidates, counted with multiplicity per image. Latency includes preprocessing and local OCR passes but excludes queue delay. Peak child RSS is the maximum Linux high-water RSS across the Tesseract subprocesses for each image. Test cleanup targets only its own generated records. Run `go test ./internal/screenshots` with `CAREERPILOT_TEST_SCREENSHOTS_DB=1` and configured PostgreSQL to include the isolated-schema lifecycle, restart recovery and concurrent import test.

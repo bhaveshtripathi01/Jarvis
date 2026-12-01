@@ -52,8 +52,12 @@ services:
       HTTP_ADDR: 0.0.0.0:8080
       RESUME_STORAGE_DIR: /private/resumes
       RESUME_MAX_BYTES: ${RESUME_MAX_BYTES:-10485760}
+      SCREENSHOT_STORAGE_DIR: /private/screenshots
+      SCREENSHOT_MAX_BYTES: ${SCREENSHOT_MAX_BYTES:-5242880}
+      SCREENSHOT_MAX_DIMENSION: ${SCREENSHOT_MAX_DIMENSION:-4096}
     volumes:
       - resume_data:/private/resumes
+      - screenshot_data:/private/screenshots
     read_only: true
     tmpfs:
       - /tmp:size=32m,mode=1777
@@ -97,3 +101,4 @@ volumes:
   postgres_data:
   redis_data:
   resume_data:
+  screenshot_data:

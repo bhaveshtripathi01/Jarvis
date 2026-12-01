@@ -2,7 +2,7 @@
 
 CareerPilot AI is a local, single-user workspace for resume intelligence, job discovery and matching, and user-approved applications. [REQUIREMENTS.md](../REQUIREMENTS.md) defines the scope and gates. This file records evidence and handoff state for every phase.
 
-**Current status:** Phases 1–5.1 are complete and checkpointed on `main` at `9b6c119aeaf89689c207e1ec93a1b09a68503132` (`phase-05-1-complete`), pushed to the personal Jarvis repository. A backend architecture audit and proposed Phase 5.2 roadmap are documented in [BACKEND_ROADMAP.md](BACKEND_ROADMAP.md). Phase 5.2 implementation is pending user approval. Phase 6 and later phases have not started.
+**Current status:** Phases 1–5.2 are verified and checkpointed on `main` at `fa159614ba12e516e31ba8244761afb2aef05be2` (`phase-05-2-complete`). Phase 6 is implemented and verified locally on `feature/phase-06-screenshot-intelligence`. A Git checkpoint and Phase 7 require separate authorization.
 
 ## Roadmap
 
@@ -13,8 +13,8 @@ CareerPilot AI is a local, single-user workspace for resume intelligence, job di
 | 3 Resume intelligence | PASS | Verified PDF/DOCX/OCR, evidence-backed review, private storage, versions and deletion through Compose and Chrome. |
 | 4 Job discovery | PASS | All three permitted provider probes, scheduled Compose sync, deduplication, freshness, expiry and dashboard verification passed. |
 | 5 Matching | PASS | Verified deterministic evidence-backed ranking, separate eligibility, stale invalidation, restart recovery, and the live dashboard. |
-| 5.2 Real job discovery expansion | Pending approval | Approve permitted sources/boards and attribution before implementation. |
-| 6 Screenshot workflows | Pending | Local OCR, evidence review and safe job import; separate approval required. |
+| 5.2 Real job discovery expansion | PASS with coverage limits | Permitted sources, attribution and live catalog verification recorded below. |
+| 6 Screenshot workflows | PASS with extraction limits | Local OCR, evidence review, confirmed import and automatic matching verified through API and Chrome. |
 | 7 Gmail | Pending | Least-privilege integration; sending requires exact explicit approval. |
 | 8 Notifications | Pending | Deduplicated events, retries and recovery. |
 | 9 Resume optimization | Pending | Preserve originals and support only evidence-backed factual edits. |
@@ -491,3 +491,44 @@ Keyword search covers title, employer, location and description, so these are fu
 - Reviewed the documented Greenhouse, Lever and Ashby job board interfaces and the Himalayas API terms. The release includes public endpoint definitions and adapter code. Live listings and source state remain in local PostgreSQL. Compact discovery, saved job, recommendation and dashboard views now show direct Himalayas source links. Detail and match views keep the original application URL. Expired Himalayas listings are removed from display.
 - Tightened Git and Docker exclusions for private screenshots and browser test artifacts. Reviewed the commit candidates and reachable history for credential patterns, local credential matches, and unapproved documents and runtime artifacts. Existing binary fixtures are unchanged synthetic test inputs.
 - Final checkpoint verification passed Go module verification, tests and race tests with isolated PostgreSQL, vet, build, formatting, frontend lint and typecheck, production Compose build, migration replay, jobs and resume integration, and live catalog matching with a temporary synthetic resume. Chrome verified live search, source monitoring, the visible Himalayas source link and the unchanged application URL. Before and after checks recorded 31 registered public sources, seven enabled, and 1,124 job listings and canonical jobs. Cleanup left zero synthetic resumes and match results.
+
+## Phase 6 — Screenshot Intelligence
+
+Authorized from `phase-05-2-complete` at `fa159614ba12e516e31ba8244761afb2aef05be2`. Created `feature/phase-06-screenshot-intelligence`. FR-07 uses deterministic local OCR and parsing for private screenshots under the approved scope and privacy policy.
+
+- Migration 6 adds private assets, leased runs, OCR evidence, immutable review revisions, per-opportunity confirmations and canonical job links. The final verification below covers PostgreSQL, migration replay and the browser workflow.
+- Existing Tesseract does OCR locally. The image adds the pinned script and orientation data package. Originals and contact details stay in the local workspace. Catalog import publishes only the selected job fields after review.
+
+### Phase 6 evaluation
+
+Nine synthetic recruitment images yielded ten opportunities. The suite covered clear and low-resolution images, a dark JPEG, a rotated image, missing fields, multiple opportunities, multiple recipients, uncertain email text, and warnings for fees, financial information, expired deadlines and an unsafe link. Multipart intake also rejected invalid format, invalid PNG, oversized bytes and excessive dimensions, and returned the existing asset for an exact duplicate.
+
+| Exact-match field | True positives | False positives | False negatives | Precision | Recall |
+|---|---:|---:|---:|---:|---:|
+| Job title | 10 | 0 | 0 | 100% | 100% |
+| Job ID | 8 | 0 | 1 | 100% | 88.9% |
+| Candidate email | 9 | 0 | 0 | 100% | 100% |
+
+One job ID on the low-resolution JPEG was missed. The uncertain email was withheld and multiple candidate emails remained unselected until review. This is a small, labeled synthetic set and does not establish accuracy on real posts. The final API fixture run measured 764–1,899 ms of per-image preprocessing and OCR, with a 1,212 ms median. Maximum child RSS was 83,332 KiB (81.4 MiB). These measurements exclude time queued, application process memory and database memory. The rotated fixture used the 90° orientation correction.
+
+The first live import finished but its match did not appear within 60 seconds while the selected synthetic resume triggered an initial catalog backlog. The revised matcher reserves up to four batch slots for recently discovered jobs and uses the other slots for the oldest pending work. The rerun passed upload, OCR, revision checks, confirmation, idempotent canonical import, private field exclusion, deletion, and automatic matching in 2.97 seconds for the confirmed job. The associated catalog job remained available after the private screenshot was deleted.
+
+### Final Phase 6 verification
+
+| Check | Result |
+|---|---|
+| Go module verification, full unit tests and race tests, vet, build, formatting | PASS. Opt-in PostgreSQL discovery, matching and screenshot tests executed in disposable schemas. |
+| Screenshot PostgreSQL lifecycle | PASS. Immutable file and hash duplicate checks, lease reclaim and stale writer fencing, cancellation and retry, revision confirmation, concurrent idempotent imports, linkless jobs and privacy cleanup. |
+| Frontend lint, typecheck, production Compose builds | PASS. Local API, web, PostgreSQL and Redis healthy. Migration 6 applied, and replay applied zero changes. |
+| Local API workflow and OCR dataset | PASS with the reported one-field recall miss. Final synthetic import produced a current match in 2.97 s. Cross-origin upload and preview paths, invalid signatures and oversized inputs were rejected. |
+| Headless Chrome | PASS. Navigation, upload, preview, highlighted evidence, correction, confirmation, import, compatibility, clipboard and drag-and-drop duplicate handling, and deletion. Browser recorded only local application requests. Match wait was 2.44 s after the imported result appeared. Earlier attempts failed while the browser harness identified the preview. |
+| Existing jobs and resume live regressions | PASS. Restored zero verification screenshot, run, OCR, revision, review, cleanup, resume and match result rows. The 0700 screenshot volume was empty. The existing catalog retained 31 public source registrations and 1,124 jobs. |
+
+**Limitations and handoff:** PNG and JPEG are supported. WebP is outside the current decoder set. OCR targets English and extraction favors labeled fields and recognizable headings. Dense layouts, multiple columns, short rotated screenshots, and ambiguous characters or date formats still require review. Syntax and safety warnings cannot establish deliverability, link ownership or whether a post is legitimate. Raw OCR, evidence and contacts remain local. At the measured scale, one bounded API-hosted OCR worker remains suitable. Reassess worker isolation if production-like concurrent load shows latency or memory pressure. Phase 7 remains outside this checkpoint.
+
+### Phase 6 checkpoint review
+
+- Reviewed the feature branch against `phase-05-2-complete` and verified local and remote `main` at that baseline before creating the authorized checkpoint. The Phase 6 change set covers migration 6, the private OCR and review routes, catalog import, matching and the screenshot workspace.
+- Added an isolated PostgreSQL fairness regression with 60 jobs and an arrival between batches. The test confirmed the newest four received priority while the oldest 20 advanced in each full batch. All fixture jobs received a result. Existing lease and result identity tests also passed. The review establishes fairness at the tested scale, with query cost at larger catalog sizes still unmeasured.
+- Reviewed candidate files and reachable history for credential patterns, matches to local credential values and private or runtime artifacts. The only image and document binaries are the unchanged synthetic fixtures from earlier phases. Git and Docker exclude private screenshot stores, OCR exports, database files and browser artifacts.
+- Final Go module, test, race, vet, build and format checks, frontend lint and typecheck, production Compose build, migration replay, API and Chrome workflows, jobs and resume regressions passed. A synthetic employer marker was reformatted after one confirmation returned 400. The rerun measured 1.14 s median OCR, 3.00 s to the API's current match, and 2.45 s of browser match wait. The fixture results still show one missed low-resolution job ID. The local database retained 31 public sources, seven enabled, and 1,124 public jobs. Screenshot fixture rows and files were cleaned up.

@@ -50,3 +50,9 @@ Use the search and status/date filters to browse local results. Open a listing f
 ### Local recommendations
 
 On the Jobs page, open Matching preferences and weights and select a processed resume. Enter only preferences you want evaluated. Saving settings starts a local match run on open jobs. Each recommendation links compatibility, eligibility, evidence, and gaps. You can filter by confidence, eligibility and saved status and compare up to three results. New jobs, edited job descriptions and profile corrections trigger incremental recomputation.
+
+## Screenshot Intelligence
+
+Open [Screenshot Intelligence](http://127.0.0.1:3000/apply/screenshot) in the local workspace. Choose, paste, or drop PNG and JPEG screenshots. Review each detected opportunity with the highlighted OCR evidence. Save corrections, confirm the saved revision, then import it to the catalog. Compatibility appears when there is an active processed resume and a current match.
+
+Private originals live in the `screenshot_data` volume. The defaults allow 5 MiB per image, up to 4,096 px per side and eight million pixels. The first two limits are configurable in `.env`. OCR runs locally using Tesseract. Review warnings and unknown fields before confirming, especially for small text, multiple opportunities, or private contact details. See [Phase 6 verification](docs/PROGRESS.md#phase-6--screenshot-intelligence).

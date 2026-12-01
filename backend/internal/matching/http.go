@@ -1,6 +1,7 @@
 package matching
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
@@ -118,7 +119,12 @@ func (s *Service) listRanked(c *gin.Context) {
 }
 
 func (s *Service) one(c *gin.Context) (Ranked, error) {
-	v, err := s.ranked(c.Request.Context(), filters{ids: []string{c.Param("id")}, limit: 1})
+	return s.CurrentForJob(c.Request.Context(), c.Param("id"))
+}
+
+// CurrentForJob returns only a match for the current job, profile and preferences.
+func (s *Service) CurrentForJob(ctx context.Context, id string) (Ranked, error) {
+	v, err := s.ranked(ctx, filters{ids: []string{id}, limit: 1})
 	if err != nil {
 		return Ranked{}, err
 	}

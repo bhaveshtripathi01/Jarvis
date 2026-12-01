@@ -2,6 +2,11 @@
 .agents
 .aws
 .codex
+**/screenshots
+!backend/internal/screenshots
+!backend/internal/screenshots/**
+!apps/web/src/app/internal/screenshots
+!apps/web/src/app/internal/screenshots/**
 **/.env
 **/.env.*
 **/node_modules
@@ -10,12 +15,14 @@
 **/coverage
 **/private-resumes
 **/private-screenshots
-**/screenshots
+**/ocr-outputs
+**/*.tsv
 **/test-artifacts
 **/test-results
 **/playwright-report
 **/extracted-resumes
 **/resume_data
+**/screenshot_data
 **/postgres_data
 **/redis_data
 **/logs

@@ -35,3 +35,7 @@ The resume API stores immutable originals in its private volume and source excer
 ## Phase 5 matching
 
 Matching reads processed profile revisions and explicit preferences locally and persists result evidence only in PostgreSQL. It makes no outbound API calls. The loopback web proxy follows the same local-only, same-origin mutation requirements as resumes and marks responses no-store. Candidate sources and private preference values stay out of logs. Deleting a resume removes its linked match results and runs. User-entered preferences have their own lifecycle and can be cleared in the settings form.
+
+## Phase 6 screenshots
+
+The screenshot module operates locally. A private, owner-only volume stores read-only originals keyed by generated IDs. The API returns a metadata-free preview, and PostgreSQL stores bounded OCR, word evidence, review revisions and confirmed recruiter contact information. Links with embedded access credentials or recognized sensitive query parameters are rejected. Review links for private identifiers the detector cannot recognize. The catalog preview shows which fields will be copied. Recognizable direct contact values are suppressed in that projection, and manual review remains necessary for other identifiers. The module never connects to Gemini, mail providers or extracted URLs. Deleting the screenshot removes private metadata, its revisions and its file. A separately approved catalog job can be retained.

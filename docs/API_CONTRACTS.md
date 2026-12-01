@@ -96,3 +96,25 @@ Current result reads omit stale drafts. A mismatched detail or comparison may re
 - Job results carry provider attribution and original source/application links, eligible countries, eligibility scope, timezone restrictions, location country, optional salary and experience bounds, employment type, seniority and `lastVerifiedAt` from the last successful observation of that listing. A check that does not observe the listing changes only `lastCheckedAt` and lifecycle state.
 - `GET /api/v1/matching/summary` returns exact saved-job and current compatibility ≥80 counts. Recommendation summaries include recognized requirement skill names and employment when available.
 - `GET /api/v1/resumes/:id/versions/:version/preview` returns a bounded first-page PNG for a ready PDF. It uses the existing local access checks and no-store header. Other originals continue to use the attachment download route.
+
+## Phase 6 screenshot intelligence
+
+Routes below use `/api/v1/screenshots` internally and `/internal/screenshots` through the Next.js loopback proxy. Requests that change data use the local mutation marker. Responses use `Cache-Control: no-store`. Unknown field values are omitted from the extraction field map. Known claims include their exact displayed value, zero-based OCR line references, confidence or `null`, and OCR or user origin.
+
+| Method and route suffix | Purpose |
+|---|---|
+| `GET /limits` | Report configured byte and side limits plus the hard pixel limit. |
+| `POST /` | Upload one PNG or JPEG as multipart field `file`. Return 201 and queued asset metadata. A byte-identical duplicate returns 409 `DUPLICATE_SCREENSHOT` with `existingId`. The workspace submits multiple selections sequentially. |
+| `GET /` | List assets newest first. `limit` is 1–50 and `offset` is 0–10,000. |
+| `GET /:id` | Read status, latest run number, attempts, error code, and dimensions. Status progresses from queued to processing and review required, then reflects confirmation and import across the extracted opportunities. |
+| `GET /:id/preview` | Return a local, metadata-free PNG preview. The immutable original is never served from a public path. |
+| `GET /:id/ocr` | Return recognized lines and words, confidence, timing and normalized image boxes. Set `format=tsv` for the bounded original Tesseract output of the selected pass. |
+| `GET /:id/extractions` | Return the current review for each detected opportunity with candidate emails, warnings, recognized skills, a catalog preview, and any existing job association. |
+| `PATCH /:id/opportunities/:opportunity` | Supply `{"revision":1,"fields":{"title":"Platform Engineer","email":null}}`. Fields receive user provenance. Null or blank clears a field. |
+| `POST /:id/opportunities/:opportunity/confirm` | Supply `{"revision":2}` to confirm the exact saved revision. Requires company and title, with syntactically valid optional email and HTTPS application URL. |
+| `POST /:id/opportunities/:opportunity/import` | Supply the confirmed revision. Attach it to an existing canonical job when a conservative duplicate is found or insert a reviewed manual listing. Repeated requests return the same association. |
+| `GET /:id/opportunities/:opportunity/match` | Return the current match with the existing evidence breakdown. Return 202 `no_current_match` until an active processed resume produces a current result or when the associated job is closed. |
+| `POST /:id/cancel`, `POST /:id/retry` | Cancel queued or running OCR. Retry a failed or cancelled run by creating a new run number. Cancelled and replaced leases cannot write a result. |
+| `DELETE /:id` | Return 204. Delete asset metadata, OCR, reviews, and private provenance, then remove the file with durable cleanup recovery. The separately confirmed catalog listing remains. |
+
+A stale edit, confirmation or import returns 409 `SCREENSHOT_REVISION_CONFLICT`. Import before confirmation returns 409 `SCREENSHOT_CONFIRMATION_REQUIRED`. Oversized bytes or image dimensions return 413; unsupported signatures return 415. No route visits application links or sends recruiter data to a provider.

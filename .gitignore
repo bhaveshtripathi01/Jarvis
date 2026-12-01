@@ -9,10 +9,15 @@ coverage/
 private-resumes/
 private-screenshots/
 screenshots/
+!/backend/internal/screenshots/
+!/apps/web/src/app/internal/screenshots/
+ocr-outputs/
+*.tsv
 test-artifacts/
 test-results/
 playwright-report/
 resume_data/
+screenshot_data/
 postgres_data/
 redis_data/
 extracted-resumes/

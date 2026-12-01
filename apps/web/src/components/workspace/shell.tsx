@@ -19,9 +19,9 @@ const pages = [
   { label: "Recommendations", href: "/recommendations", Icon: Sparkles },
   { label: "Saved Jobs", href: "/saved", Icon: Bookmark },
   { label: "My Resume", href: "/resume", Icon: FileText },
+  { label: "Screenshot Intelligence", href: "/apply/screenshot", Icon: Camera },
 ];
 const upcoming = [
-  { label: "Screenshot Intelligence", Icon: Camera },
   { label: "Applications", Icon: BriefcaseBusiness },
   { label: "Notifications", Icon: Bell },
 ];

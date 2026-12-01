@@ -171,7 +171,7 @@ func upsert(ctx context.Context, tx *sql.Tx, source string, j Listing, at time.T
 	err := tx.QueryRowContext(ctx, `SELECT job_id FROM job_listings WHERE source_id=$1 AND source_key=$2`, source, j.Key).Scan(&job)
 	if errors.Is(err, sql.ErrNoRows) {
 		err = tx.QueryRowContext(ctx, `SELECT l.job_id FROM job_listings l
-		 WHERE l.canonical_url=$1 OR ($2<>'' AND l.fingerprint=$2 AND l.source_id<>$3
+		 WHERE ($1<>'' AND l.canonical_url=$1) OR ($2<>'' AND l.fingerprint=$2 AND l.source_id<>$3
 		  AND l.closed_at IS NULL AND (l.expires_at IS NULL OR l.expires_at > $4) AND l.description=$5)
 		 ORDER BY (l.canonical_url=$1) DESC,l.first_seen_at,l.job_id LIMIT 1`, j.Canonical, j.Fingerprint, source, at, j.Description).Scan(&job)
 	}

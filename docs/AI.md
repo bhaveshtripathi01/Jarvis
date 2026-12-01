@@ -48,3 +48,7 @@ The service keeps trusted instructions in the system message and transmits untru
 Single inline attachments are capped at 4 MiB. PNG and JPEG headers are checked for dimensions. PDF checks here cover the signature and size. Full file intake, storage, parsing, and DOCX extraction belong to the resume phase. No URL ingestion is provided. The in-memory cache has a five-minute TTL and a 64-entry cap. It is opt-in for synthetic and public text and bypassed for attachments and embeddings. Logs contain operation, result, attempts, elapsed time and available token counters. They omit API keys, payloads, model output, and provider error bodies.
 
 See [Resume and screenshot privacy](PRIVACY.md) for approved data boundaries and future storage requirements.
+
+## Phase 6 local OCR
+
+Phase 6 uses Tesseract and deterministic parsing for screenshots. It leaves the Gemini adapter outside the upload, OCR, review and import paths. Existing Gemini synthetic fixture tests remain separately opt-in and were not a prerequisite for this workflow.

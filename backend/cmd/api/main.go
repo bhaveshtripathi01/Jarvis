@@ -16,6 +16,7 @@ import (
 	"careerpilot/internal/jobs"
 	"careerpilot/internal/matching"
 	"careerpilot/internal/resume"
+	"careerpilot/internal/screenshots"
 
 	"github.com/gin-gonic/gin"
 	_ "github.com/jackc/pgx/v5/stdlib"
@@ -77,6 +78,12 @@ func run(ctx context.Context, logger *slog.Logger) error {
 	jobDiscovery.Register(router)
 	matches := matching.New(db)
 	matches.Register(router)
+	screenshotReview, err := screenshots.New(db, matches)
+	if err != nil {
+		return err
+	}
+	defer screenshotReview.Close()
+	screenshotReview.Register(router)
 	workerCtx, stopWorker := context.WithCancel(ctx)
 	workerDone := make(chan struct{})
 	go func() {
@@ -93,7 +100,12 @@ func run(ctx context.Context, logger *slog.Logger) error {
 		defer close(matchWorkerDone)
 		matches.Run(workerCtx, logger)
 	}()
-	defer func() { stopWorker(); <-workerDone; <-jobWorkerDone; <-matchWorkerDone }()
+	screenshotWorkerDone := make(chan struct{})
+	go func() {
+		defer close(screenshotWorkerDone)
+		screenshotReview.Run(workerCtx, logger)
+	}()
+	defer func() { stopWorker(); <-workerDone; <-jobWorkerDone; <-matchWorkerDone; <-screenshotWorkerDone }()
 	server := &http.Server{
 		Addr:              config.HTTPAddress(),
 		Handler:           router,

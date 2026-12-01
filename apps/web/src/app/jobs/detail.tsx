@@ -65,8 +65,9 @@ export function JobDetail({ id, item, exit, sync }: { id: string; item?: Job; ex
       {(first.salaryMin != null || first.salaryMax != null) && <p className="text-sm">Published compensation: {first.salaryCurrency || "Currency unspecified"} {first.salaryMin ?? "—"}–{first.salaryMax ?? "—"} {first.salaryPeriod || "period unspecified"}</p>}
       <p className="text-sm text-muted-foreground">Published {first.postedAt ? date(first.postedAt) : "date unknown"} · {statuses[first.verification]}</p>
       <div className="inline-actions">
-        <a className="ui-button ui-primary" href={first.applyUrl} target="_blank" rel="noopener noreferrer">Open application <ExternalLink size={15} aria-hidden /></a>
-        <a className="ui-button" href={first.sourceUrl} target="_blank" rel="noopener noreferrer">Source listing{first.provider === "himalayas" ? " · Himalayas" : ""}</a>
+        {first.applyUrl ? <a className="ui-button ui-primary" href={first.applyUrl} target="_blank" rel="noopener noreferrer">Open application <ExternalLink size={15} aria-hidden /></a> :
+          <span className="text-sm text-muted-foreground">Application details are in the private screenshot review.</span>}
+        {first.sourceUrl && <a className="ui-button" href={first.sourceUrl} target="_blank" rel="noopener noreferrer">Source listing{first.provider === "himalayas" ? " · Himalayas" : ""}</a>}
       </div>
       {match && <div className="inline-actions rounded-md bg-background p-2">
         <Pill tone="accent"><NumberTicker value={match.match.score} suffix="/100" accessibleLabel={`${match.match.score} out of 100 compatibility`} /></Pill>
@@ -86,7 +87,8 @@ export function JobDetail({ id, item, exit, sync }: { id: string; item?: Job; ex
       {!match && <p className="text-sm text-muted-foreground">Current compatibility appears after matching runs for a selected resume.</p>}
       {provenance?.length ? <MotionDisclosure title="Source history" count={provenance.length}><ul className="mt-2 space-y-2 text-sm">
         {provenance.map((entry) => <li key={entry.provider + entry.board + entry.sourceKey}>
-          <a className="section-link" href={entry.sourceUrl} target="_blank" rel="noopener noreferrer">{providerNames[entry.provider]}{entry.board ? ` · ${entry.board}` : ""}</a>
+          {entry.sourceUrl ? <a className="section-link" href={entry.sourceUrl} target="_blank" rel="noopener noreferrer">{providerNames[entry.provider]}{entry.board ? ` · ${entry.board}` : ""}</a> :
+            <span>Reviewed screenshot</span>}
           <p className="text-muted-foreground">First seen {date(entry.firstSeenAt)} · Last seen {date(entry.lastVerifiedAt)} · Checked {date(entry.lastCheckedAt)}{entry.updatedAt && ` · Provider update ${date(entry.updatedAt)}`}</p>
         </li>)}</ul></MotionDisclosure> : null}
     </>}

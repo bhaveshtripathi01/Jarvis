@@ -145,7 +145,7 @@ export function ScoreDetails({ item }: { item: Match }) {
       </ul>
     </MotionDisclosure> : null}
     <div className="flex flex-wrap gap-3">
-      <a href={job.applyUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline">Open application</a>
+      {job.applyUrl && <a href={job.applyUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline">Open application</a>}
       <HimalayasCredit url={job.url} />
     </div>
   </article>;

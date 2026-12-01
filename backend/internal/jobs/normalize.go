@@ -96,6 +96,10 @@ func clean(s string, maxBytes int, multi bool) string {
 }
 
 func normalize(j *Listing) error {
+	return normalizeListing(j, false)
+}
+
+func normalizeListing(j *Listing, allowLinkless bool) error {
 	j.Company = clean(j.Company, 200, false)
 	j.Title = clean(j.Title, 240, false)
 	j.Location = clean(j.Location, 400, false)
@@ -132,13 +136,13 @@ func normalize(j *Listing) error {
 	j.URL = strings.TrimSpace(j.URL)
 	j.Apply = strings.TrimSpace(j.Apply)
 	j.Canonical = canonicalURL(j.URL)
-	if j.Title == "" || j.Company == "" || j.Canonical == "" {
+	if j.Title == "" || j.Company == "" || (j.Canonical == "" && (!allowLinkless || j.URL != "" || j.Apply != "")) {
 		return errInvalid
 	}
 	if j.Apply == "" {
 		j.Apply = j.URL
 	}
-	if canonicalURL(j.Apply) == "" {
+	if j.Apply != "" && canonicalURL(j.Apply) == "" {
 		return errInvalid
 	}
 	switch strings.ToLower(strings.ReplaceAll(strings.TrimSpace(j.Workplace), "-", "")) {
@@ -156,6 +160,9 @@ func normalize(j *Listing) error {
 	j.Skills = extractSkills(j.Description)
 	return nil
 }
+
+// RecognizedSkills exposes the catalog vocabulary for local evidence extraction.
+func RecognizedSkills(description string) []Skill { return extractSkills(description) }
 
 var indiaLocation = regexp.MustCompile(`(?i)(?:^|[,;][[:blank:]]*)India(?:$|[;])`)
 var experienceRange = regexp.MustCompile(`(?im)^(?:experience|required experience|minimum experience):[[:blank:]]*([0-9]{1,2})(?:[[:blank:]]*[-–][[:blank:]]*([0-9]{1,2}))?[+]?[[:blank:]]+years?\b`)
