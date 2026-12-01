@@ -1,5 +1,7 @@
 "use client";
 
+import { HimalayasCredit } from "@/components/workspace/himalayas-credit";
+
 import { FormEvent, useEffect, useState } from "react";
 import { AnimatePresence } from "motion/react";
 import * as m from "motion/react-m";
@@ -142,7 +144,10 @@ export function ScoreDetails({ item }: { item: Match }) {
         </li>)}
       </ul>
     </MotionDisclosure> : null}
-    <a href={job.applyUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline">Open application</a>
+    <div className="flex flex-wrap gap-3">
+      <a href={job.applyUrl} target="_blank" rel="noopener noreferrer" className="text-primary underline">Open application</a>
+      <HimalayasCredit url={job.url} />
+    </div>
   </article>;
 }
 
@@ -345,6 +350,7 @@ export default function MatchingPanel({ preferencesOnly = false }: { preferences
               <button className="job-title text-left" aria-expanded={open === row.jobId}
                 onClick={() => { setDetail(undefined); setOpen(open === row.jobId ? "" : row.jobId); }}>{row.job.title}</button>
               <p className="break-words text-sm text-muted-foreground">{row.job.company} · {row.job.location || "Location unknown"}{row.employment ? " · " + row.employment : ""}</p>
+              <HimalayasCredit url={row.job.url} />
             </div>
             <Pill tone="accent"><NumberTicker value={row.match.score} suffix="/100" accessibleLabel={`${row.match.score} out of 100 compatibility`} /></Pill>
             <SaveJob id={row.jobId} saved={row.saved} onChange={() => setRefresh((value) => value + 1)} />

@@ -5,7 +5,7 @@ import { api, date, errorMessages, providerNames, type Source, type Run } from "
 
 const field = "ui-field";
 const button = "ui-button";
-const newSource = { provider: "greenhouse", board: "", company: "", enabled: true, intervalMinutes: 30 };
+const newSource = { provider: "greenhouse", board: "", company: "", enabled: true, intervalMinutes: 360 };
 
 export function JobSourceForm({ sources, onChange, mode }: { sources: Source[]; onChange: () => void; mode: "sources" | "import" }) {
   const [editing, setEditing] = useState(newSource);
@@ -46,18 +46,22 @@ export function JobSourceForm({ sources, onChange, mode }: { sources: Source[]; 
         });
       }}>
         <label className="ui-label">Provider
-          <select className={field} value={editing.provider} onChange={(event) => setEditing({ ...editing, provider: event.target.value })}>
+          <select className={field} value={editing.provider} onChange={(event) => setEditing({ ...editing, provider: event.target.value,
+            board: event.target.value === "himalayas" ? "india" : editing.provider === "himalayas" ? "" : editing.board,
+            company: event.target.value === "himalayas" ? "Himalayas" : editing.provider === "himalayas" ? "" : editing.company,
+            intervalMinutes: event.target.value === "himalayas" ? Math.max(60, editing.intervalMinutes) : editing.intervalMinutes })}>
             {Object.entries(providerNames).filter(([key]) => key !== "manual").map(([key, name]) => <option key={key} value={key}>{name}</option>)}
           </select>
         </label>
         <label className="ui-label">Board identifier
-          <input className={field} required maxLength={80} value={editing.board} onChange={(event) => setEditing({ ...editing, board: event.target.value })} />
+          <input className={field} required maxLength={80} value={editing.provider === "himalayas" ? "india" : editing.board}
+            readOnly={editing.provider === "himalayas"} onChange={(event) => setEditing({ ...editing, board: event.target.value })} />
         </label>
         <label className="ui-label">Company
           <input className={field} required maxLength={200} value={editing.company} onChange={(event) => setEditing({ ...editing, company: event.target.value })} />
         </label>
         <label className="ui-label">Sync interval in minutes
-          <input className={field} type="number" min={15} max={10080} required value={editing.intervalMinutes}
+          <input className={field} type="number" min={editing.provider === "himalayas" ? 60 : 15} max={10080} required value={editing.intervalMinutes}
             onChange={(event) => setEditing({ ...editing, intervalMinutes: Number(event.target.value) })} />
         </label>
         <label className="text-sm"><input type="checkbox" checked={editing.enabled} onChange={(event) => setEditing({ ...editing, enabled: event.target.checked })} /> Enabled</label>
@@ -68,6 +72,15 @@ export function JobSourceForm({ sources, onChange, mode }: { sources: Source[]; 
         <h3 className="font-medium">{source.company} · {providerNames[source.provider]} / {source.board}</h3>
         <p className="text-sm">{source.enabled ? `Next scheduled ${date(source.nextSyncAt)}` : "Disabled"} · {source.latestRun?.status ?? "No sync yet"}
           {source.latestRun?.jobCount != null && ` · ${source.latestRun.jobCount} listings`}</p>
+        <p className="text-xs text-muted-foreground">Last success: {date(source.lastSuccessAt ?? null)} · Last attempt: {date(source.lastAttemptAt ?? null)} · Failures: {source.failureCount} · Last sync: {source.lastDurationMs} ms</p>
+        <p className="text-xs text-muted-foreground">Last sync counts: {source.lastFetchedCount} fetched, {source.lastInsertedCount} new, {source.lastUpdatedCount} changed, {source.lastClosedCount} closed</p>
+        {source.geographicRelevance && <p className="text-sm">{source.geographicRelevance}</p>}
+        {source.restrictions && <p className="text-xs text-muted-foreground">Source terms: {source.restrictions}</p>}
+        <div className="flex flex-wrap gap-3 text-xs">
+          {source.careersUrl && <a className="section-link" href={source.careersUrl} target="_blank" rel="noopener noreferrer">Employer careers page</a>}
+          {source.endpointUrl && <a className="section-link" href={source.endpointUrl} target="_blank" rel="noopener noreferrer">Feed endpoint</a>}
+          {source.verifiedAt && <span>Endpoint verified {date(source.verifiedAt)}</span>}
+        </div>
         {source.latestRun?.errorCode && <p className="text-sm">{errorMessages[source.latestRun.errorCode] ?? source.latestRun.errorCode}</p>}
         <div className="flex flex-wrap gap-2">
           <button className={button} onClick={() => setEditing({
@@ -84,7 +97,7 @@ export function JobSourceForm({ sources, onChange, mode }: { sources: Source[]; 
         </div>
         {history?.id === source.id && <ul className="list-disc pl-5 text-sm">
           {history.runs.map((run) => <li key={run.id}>{date(run.createdAt)} · {run.status} · {run.attempts} attempts
-            {run.jobCount != null && ` · ${run.jobCount} listings`}
+            {run.jobCount != null && ` · ${run.fetchedCount} fetched, ${run.insertedCount} new, ${run.updatedCount} changed, ${run.closedCount} closed · ${run.durationMs} ms`}
             {run.errorCode && ` · ${errorMessages[run.errorCode] ?? run.errorCode}`}</li>)}
           {!history.runs.length && <li>No sync runs.</li>}
         </ul>}

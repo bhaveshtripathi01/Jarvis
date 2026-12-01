@@ -8,7 +8,9 @@ import (
 	"errors"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -57,13 +59,18 @@ func testDatabase(t *testing.T) *sql.DB {
 	if migration == "" {
 		migration = "../../migrations/000003_jobs.sql"
 	}
-	raw, err := os.ReadFile(migration)
-	if err != nil {
-		t.Fatal(err)
-	}
-	up, _, _ := strings.Cut(string(raw), "-- +goose Down")
-	if _, err = db.ExecContext(t.Context(), up); err != nil {
-		t.Fatal(err)
+	migrationDir := filepath.Dir(migration)
+	paths := []string{filepath.Join(migrationDir, "000002_resumes.sql"), migration,
+		filepath.Join(migrationDir, "000004_matching.sql"), filepath.Join(migrationDir, "000005_live_discovery.sql")}
+	for _, path := range paths {
+		raw, readErr := os.ReadFile(path)
+		if readErr != nil {
+			t.Fatal(readErr)
+		}
+		up, _, _ := strings.Cut(string(raw), "-- +goose Down")
+		if _, err = db.ExecContext(t.Context(), up); err != nil {
+			t.Fatal(err)
+		}
 	}
 	return db
 }
@@ -121,8 +128,26 @@ func TestPostgresDiscoveryLifecycle(t *testing.T) {
 	}
 	due := func(id string) { exec("UPDATE job_sources SET next_sync_at=now()-interval '1 second' WHERE id=$1", id) }
 	s := save("greenhouse", "synthetic-a")
+	registered, err := service.sources(ctx)
+	foundSource := false
+	for _, item := range registered {
+		if item.ID == s.ID {
+			foundSource = item.Latest == nil && item.EndpointURL != ""
+		}
+	}
+	if err != nil || !foundSource {
+		t.Fatalf("source catalog failed before its first sync: found=%v err=%v", foundSource, err)
+	}
 	list = []Listing{a}
-	tick()
+	var concurrentClaims sync.WaitGroup
+	for range 4 {
+		concurrentClaims.Go(func() {
+			if err := service.tick(ctx); err != nil {
+				t.Errorf("concurrent sync failed: %v", err)
+			}
+		})
+	}
+	concurrentClaims.Wait()
 	r := getRuns(s.ID)[0]
 	if r.Status != "succeeded" || *r.Count != 1 || fetches != 1 {
 		t.Fatal("scheduled fetch did not publish")
@@ -144,6 +169,16 @@ func TestPostgresDiscoveryLifecycle(t *testing.T) {
 	if err != nil || again.ID != original.ID {
 		t.Fatal("manual enqueue was not idempotent")
 	}
+	var concurrent sync.WaitGroup
+	for range 8 {
+		concurrent.Go(func() {
+			run, err := service.enqueue(ctx, s.ID)
+			if err != nil || run.ID != original.ID {
+				t.Errorf("concurrent enqueue returned a different run: %v", err)
+			}
+		})
+	}
+	concurrent.Wait()
 	tick()
 	if fetches != 1 {
 		t.Fatal("manual request bypassed cooldown")
@@ -203,6 +238,12 @@ func TestPostgresDiscoveryLifecycle(t *testing.T) {
 	if err != nil || len(provenance) != 2 {
 		t.Fatalf("fingerprint did not preserve both sources: %v", err)
 	}
+	different := a
+	different.Description = "Requirements\nKubernetes"
+	different.URL = "https://jobs.example.org/different-opening"
+	if distinct, err := service.importJob(ctx, different); err != nil || distinct == jobID {
+		t.Fatalf("same company, title and location incorrectly merged a different opening: %v", err)
+	}
 	c := a
 	c.URL = "https://jobs.example.org/role?utm_source=manual"
 	if id, err := service.importJob(ctx, c); err != nil || id != jobID {
@@ -245,6 +286,15 @@ func TestPostgresDiscoveryLifecycle(t *testing.T) {
 	if len(lookup("rollback", "all", "")) != 0 {
 		t.Fatal("snapshot committed partially")
 	}
+	fetchErr = incompleteSnapshotError{}
+	list = []Listing{x}
+	due(s.ID)
+	tick()
+	partialRun := getRuns(s.ID)[0]
+	if partialRun.Status != "succeeded" || partialRun.Complete || partialRun.Error == nil || *partialRun.Error != "PROVIDER_SNAPSHOT_INCOMPLETE" || len(lookup("PostgreSQL", "open", "")) == 0 {
+		t.Fatal("partial source snapshot closed existing jobs or lost its incomplete status")
+	}
+	fetchErr = nil
 	exec("UPDATE job_sync_runs SET attempts=3,lease_until=now()-interval '2 seconds' WHERE id=$1", run.ID)
 	list = nil
 	tick()

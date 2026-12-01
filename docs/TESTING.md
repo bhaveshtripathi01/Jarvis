@@ -70,10 +70,14 @@ Regular Go tests use mocked public API responses. Run the bounded public probe e
 CAREERPILOT_LIVE_JOBS=1 go test -mod=readonly ./internal/jobs -run '^TestLiveBoards$' -count=1 -v
 ```
 
-The probe makes read-only GETs to the configured public Mozilla, Palantir and Linear boards, with a deadline per board and bounded Lever pagination. Live counts depend on provider contents. To test the PostgreSQL state machine with a mocked provider, run `TestPostgresDiscoveryLifecycle` with `CAREERPILOT_TEST_JOBS_DB=1` and the local PostgreSQL connection environment. The test uses a generated schema, applies migration 3 in that schema, and removes the schema at cleanup.
+The current probe makes read-only GETs to the public Figma, Palantir and Cursor boards, with a deadline per board and bounded Lever pagination. Live counts and availability depend on provider contents. To test the PostgreSQL state machine with a mocked provider, run `TestPostgresDiscoveryLifecycle` with `CAREERPILOT_TEST_JOBS_DB=1` and the local PostgreSQL connection environment. The test applies migrations 2–5 in a generated schema and removes it after the run.
 
 From the repository root after Compose is healthy, run `python3 backend/internal/jobs/integration/smoke.py`. It exercises the live web proxy and database with unique synthetic data and removes its own rows. The script uses the Python standard library as a test client.
 
 ## Phase 5 verification
 
 Run `go test -mod=readonly -v ./internal/matching` from `backend` for the labeled ranking and edge cases. Use `go test -run '^$' -bench BenchmarkMatching -benchmem ./internal/matching` for the local CPU benchmark. The opt-in `TestPostgresMatching` uses `CAREERPILOT_TEST_MATCHING_DB=1` and the local PostgreSQL connection environment, applying migrations 2–4 in a generated temporary schema. From the repository root, `python3 backend/internal/matching/integration/smoke.py` verifies the live matching workflow using synthetic inputs and cleans up its data. Run it on a workspace without a selected matching profile. Set `CAREERPILOT_MATCH_RESTART=1` to restart the local API during the synthetic run.
+
+## Phase 5.2 verification
+
+From the repository root, run `python3 backend/internal/jobs/integration/live_discovery.py` to enable the selected verification sources and queue bounded public syncs. The script keeps public catalog data. Use `--report-only` to report local results without queuing syncs. Add `--match` on a workspace with no selected or paused profile to verify automatic ranking with the repository's synthetic DOCX. The script restores preferences and deletes the synthetic resume afterward.

@@ -10,6 +10,18 @@ import { NumberTicker } from "@/components/workspace/number-ticker";
 import { api, date, providerNames, statuses, type Job, type Browse } from "./data";
 import { ScoreDetails, api as matchingApi, type Match } from "./matching";
 
+function locationEligibility(job: Job) {
+  if (job.workplace === "remote" && (job.eligibilityScope === "worldwide" || job.eligibleCountries?.includes("IN"))) {
+    if (job.timezoneRestrictions?.length && !job.timezoneRestrictions.includes(5.5)) {
+      return "Source lists time zones outside India";
+    }
+    return "Remote from India according to the source";
+  }
+  if (job.locationCountry === "IN" && job.workplace !== "remote") return "Work location in India";
+  if (job.eligibilityScope === "restricted") return "Source limits eligible countries";
+  return "Country eligibility unknown";
+}
+
 export function JobDetail({ id, item, exit, sync }: { id: string; item?: Job; exit: () => void; sync: () => void }) {
   const [provenance, setProvenance] = useState<Job[]>();
   const [match, setMatch] = useState<Match>();
@@ -44,13 +56,17 @@ export function JobDetail({ id, item, exit, sync }: { id: string; item?: Job; ex
       </header>
       <div className="flex flex-wrap gap-2 text-sm text-muted-foreground">
         <span className="inline-flex gap-1"><MapPin size={16} aria-hidden />{first.location || "Location unknown"}</span>
-        {first.workplace && <Pill>{first.workplace}</Pill>}{(item?.employment || match?.employment) && <Pill>{item?.employment || match?.employment}</Pill>}
-        {item?.experienceYears != null && <Pill>{item.experienceYears}+ years</Pill>}
+        {first.workplace && <Pill>{first.workplace}</Pill>}{(item?.employment || first.employmentType || match?.employment) && <Pill>{item?.employment || first.employmentType || match?.employment}</Pill>}
+        {(first.experienceMinYears != null || first.experienceMaxYears != null || item?.experienceYears != null) &&
+          <Pill>{first.experienceMinYears != null && first.experienceMaxYears != null ? `${first.experienceMinYears}–${first.experienceMaxYears} years` :
+            first.experienceMinYears != null ? `${first.experienceMinYears}+ years` : first.experienceMaxYears != null ? `Up to ${first.experienceMaxYears} years` : `${item?.experienceYears}+ years`}</Pill>}
       </div>
+      <p className="text-sm text-muted-foreground">Source: {providerNames[first.provider]} · {locationEligibility(first)}</p>
+      {(first.salaryMin != null || first.salaryMax != null) && <p className="text-sm">Published compensation: {first.salaryCurrency || "Currency unspecified"} {first.salaryMin ?? "—"}–{first.salaryMax ?? "—"} {first.salaryPeriod || "period unspecified"}</p>}
       <p className="text-sm text-muted-foreground">Published {first.postedAt ? date(first.postedAt) : "date unknown"} · {statuses[first.verification]}</p>
       <div className="inline-actions">
         <a className="ui-button ui-primary" href={first.applyUrl} target="_blank" rel="noopener noreferrer">Open application <ExternalLink size={15} aria-hidden /></a>
-        <a className="ui-button" href={first.sourceUrl} target="_blank" rel="noopener noreferrer">Original listing</a>
+        <a className="ui-button" href={first.sourceUrl} target="_blank" rel="noopener noreferrer">Source listing{first.provider === "himalayas" ? " · Himalayas" : ""}</a>
       </div>
       {match && <div className="inline-actions rounded-md bg-background p-2">
         <Pill tone="accent"><NumberTicker value={match.match.score} suffix="/100" accessibleLabel={`${match.match.score} out of 100 compatibility`} /></Pill>
@@ -71,7 +87,7 @@ export function JobDetail({ id, item, exit, sync }: { id: string; item?: Job; ex
       {provenance?.length ? <MotionDisclosure title="Source history" count={provenance.length}><ul className="mt-2 space-y-2 text-sm">
         {provenance.map((entry) => <li key={entry.provider + entry.board + entry.sourceKey}>
           <a className="section-link" href={entry.sourceUrl} target="_blank" rel="noopener noreferrer">{providerNames[entry.provider]}{entry.board ? ` · ${entry.board}` : ""}</a>
-          <p className="text-muted-foreground">First seen {date(entry.firstSeenAt)} · Checked {date(entry.lastCheckedAt)}{entry.updatedAt && ` · Provider update ${date(entry.updatedAt)}`}</p>
+          <p className="text-muted-foreground">First seen {date(entry.firstSeenAt)} · Last seen {date(entry.lastVerifiedAt)} · Checked {date(entry.lastCheckedAt)}{entry.updatedAt && ` · Provider update ${date(entry.updatedAt)}`}</p>
         </li>)}</ul></MotionDisclosure> : null}
     </>}
   </Card>;

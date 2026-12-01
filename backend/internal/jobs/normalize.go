@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"html"
 	"regexp"
+	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -99,6 +100,35 @@ func normalize(j *Listing) error {
 	j.Title = clean(j.Title, 240, false)
 	j.Location = clean(j.Location, 400, false)
 	j.Description = clean(j.Description, 64<<10, true)
+	if j.ExperienceMin == nil && j.ExperienceMax == nil {
+		j.ExperienceMin, j.ExperienceMax = explicitExperience(j.Description)
+	}
+	j.EmploymentType = normalizeEmployment(j.EmploymentType)
+	j.Seniority = clean(j.Seniority, 120, false)
+	j.LocationCountry = countryCode(j.LocationCountry)
+	if j.EligibilityScope == "" {
+		j.EligibilityScope = "unknown"
+	}
+	if j.EligibilityScope != "unknown" && j.EligibilityScope != "worldwide" && j.EligibilityScope != "restricted" {
+		return errInvalid
+	}
+	for i, country := range j.EligibleCountries {
+		j.EligibleCountries[i] = countryCode(country)
+	}
+	if len(j.EligibleCountries) > 0 && j.EligibilityScope == "unknown" {
+		j.EligibilityScope = "restricted"
+	}
+	if j.EligibilityScope == "restricted" && len(j.EligibleCountries) == 0 {
+		return errInvalid
+	}
+	if j.LocationCountry == "" && !strings.EqualFold(j.Workplace, "remote") && indiaLocation.MatchString(j.Location) {
+		j.LocationCountry = "IN"
+	}
+	if !validRange(j.SalaryMin, j.SalaryMax, nil, nil) || !validRange(nil, nil, j.ExperienceMin, j.ExperienceMax) {
+		return errInvalid
+	}
+	j.SalaryCurrency = strings.ToUpper(clean(j.SalaryCurrency, 3, false))
+	j.SalaryPeriod = strings.ToLower(clean(j.SalaryPeriod, 16, false))
 	j.URL = strings.TrimSpace(j.URL)
 	j.Apply = strings.TrimSpace(j.Apply)
 	j.Canonical = canonicalURL(j.URL)
@@ -125,6 +155,87 @@ func normalize(j *Listing) error {
 	}
 	j.Skills = extractSkills(j.Description)
 	return nil
+}
+
+var indiaLocation = regexp.MustCompile(`(?i)(?:^|[,;][[:blank:]]*)India(?:$|[;])`)
+var experienceRange = regexp.MustCompile(`(?im)^(?:experience|required experience|minimum experience):[[:blank:]]*([0-9]{1,2})(?:[[:blank:]]*[-–][[:blank:]]*([0-9]{1,2}))?[+]?[[:blank:]]+years?\b`)
+
+func explicitExperience(description string) (*int, *int) {
+	matches := experienceRange.FindAllStringSubmatch(description, 2)
+	if len(matches) != 1 {
+		return nil, nil
+	}
+	match := matches[0]
+	minimum, _ := strconv.Atoi(match[1])
+	if minimum > 80 {
+		return nil, nil
+	}
+	if match[2] == "" {
+		return &minimum, nil
+	}
+	maximum, _ := strconv.Atoi(match[2])
+	if maximum < minimum || maximum > 80 {
+		return nil, nil
+	}
+	return &minimum, &maximum
+}
+
+func validRange(minimum, maximum *float64, minYears, maxYears *int) bool {
+	if minimum != nil && (*minimum < 0 || (maximum != nil && *minimum > *maximum)) {
+		return false
+	}
+	if maximum != nil && *maximum < 0 {
+		return false
+	}
+	if minYears != nil && (*minYears < 0 || *minYears > 80 || (maxYears != nil && *minYears > *maxYears)) {
+		return false
+	}
+	return maxYears == nil || (*maxYears >= 0 && *maxYears <= 80)
+}
+
+func normalizeEmployment(value string) string {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "full time", "fulltime", "full-time":
+		return "full-time"
+	case "part time", "parttime", "part-time":
+		return "part-time"
+	case "contract", "contractor", "contract position":
+		return "contract"
+	case "intern", "internship":
+		return "internship"
+	case "temporary", "temporary position":
+		return "temporary"
+	default:
+		return clean(value, 60, false)
+	}
+}
+
+func countryCode(country string) string {
+	value := strings.ToLower(strings.TrimSpace(country))
+	switch value {
+	case "india", "in":
+		return "IN"
+	case "united states", "united states of america", "us", "usa":
+		return "US"
+	case "united kingdom", "uk", "gb":
+		return "GB"
+	case "canada", "ca":
+		return "CA"
+	case "australia", "au":
+		return "AU"
+	case "germany", "de":
+		return "DE"
+	case "france", "fr":
+		return "FR"
+	case "singapore", "sg":
+		return "SG"
+	case "ireland", "ie":
+		return "IE"
+	case "netherlands", "the netherlands", "nl":
+		return "NL"
+	default:
+		return strings.ToUpper(clean(country, 80, false))
+	}
 }
 
 var skills = []struct {

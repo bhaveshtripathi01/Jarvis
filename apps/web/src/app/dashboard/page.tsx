@@ -58,6 +58,7 @@ export default async function Dashboard() {
               <div className="min-w-0 flex-1"><Link className="job-title" href={`/jobs?job=${row.jobId}`}>{row.job.title}</Link>
                 <p className="row-meta break-words">{row.job.company} · {row.job.location || "Location unknown"}</p>
                 <p className="row-meta">{[row.employment, names[row.match.eligibility], ...(row.skills ?? []).slice(0, 3)].filter(Boolean).join(" · ")}</p>
+                <HimalayasCredit url={row.job.url} />
               </div>
               <Pill tone="accent"><NumberTicker value={row.match.score} suffix="/100" accessibleLabel={`${row.match.score} out of 100 compatibility`} /></Pill><SaveJob id={row.jobId} saved={row.saved} />
             </li>)}
@@ -106,3 +107,4 @@ export default async function Dashboard() {
     </details>
   </div>;
 }
+import { HimalayasCredit } from "@/components/workspace/himalayas-credit";

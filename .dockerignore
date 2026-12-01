@@ -9,6 +9,11 @@
 **/*.tsbuildinfo
 **/coverage
 **/private-resumes
+**/private-screenshots
+**/screenshots
+**/test-artifacts
+**/test-results
+**/playwright-report
 **/extracted-resumes
 **/resume_data
 **/postgres_data

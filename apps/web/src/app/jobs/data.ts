@@ -1,22 +1,31 @@
 export type Run = {
   id: string; status: string; attempts: number; jobCount: number | null;
   errorCode: string | null; createdAt: string; finishedAt: string | null;
+  fetchedCount: number; insertedCount: number; updatedCount: number; closedCount: number; durationMs: number; complete: boolean;
 };
 export type Source = {
   id: string; provider: string; board: string; company: string; enabled: boolean;
   intervalMinutes: number; nextSyncAt: string; latestRun?: Run;
+  careersUrl?: string; endpointUrl?: string; geographicRelevance?: string; restrictions?: string;
+  verifiedAt?: string | null; lastAttemptAt?: string | null; lastSuccessAt?: string | null;
+  failureCount: number; lastError?: string | null; lastFetchedCount: number; lastInsertedCount: number;
+  lastUpdatedCount: number; lastClosedCount: number; lastDurationMs: number;
 };
 export type Job = {
   id: string; provider: string; board: string; sourceKey: string; company: string; title: string; location: string;
   workplace: string; description: string; sourceUrl: string; applyUrl: string; status: string;
   verification: string; freshness: string; postedAt: string | null; updatedAt: string | null;
-  firstSeenAt: string; lastCheckedAt: string;
+  firstSeenAt: string; lastCheckedAt: string; lastVerifiedAt: string;
   skills: { name: string; kind: string; evidence: string }[];
+  eligibilityScope?: string; eligibleCountries?: string[]; timezoneRestrictions?: number[];
+  salaryMin?: number | null; salaryMax?: number | null; salaryCurrency?: string; salaryPeriod?: string;
+  employmentType?: string; seniority?: string; locationCountry?: string;
+  experienceMinYears?: number | null; experienceMaxYears?: number | null;
   employment?: string; experienceYears?: number | null; compatibility?: number | null; saved?: boolean;
 };
 
 export const providerNames: Record<string, string> = {
-  greenhouse: "Greenhouse", lever: "Lever", "lever-eu": "Lever EU", ashby: "Ashby", manual: "Manual import",
+  greenhouse: "Greenhouse", lever: "Lever", "lever-eu": "Lever EU", ashby: "Ashby", himalayas: "Himalayas", manual: "Manual import",
 };
 export const errorMessages: Record<string, string> = {
   INVALID_REQUEST: "Check the board identifier, date, URL, or filter values.",
@@ -27,6 +36,7 @@ export const errorMessages: Record<string, string> = {
   PROVIDER_RATE_LIMITED: "The provider delayed this source because of a rate limit.",
   PROVIDER_UNREACHABLE: "The public board could not be reached.",
   PROVIDER_FORMAT: "The provider returned an incomplete or unsupported snapshot.",
+  PROVIDER_SNAPSHOT_INCOMPLETE: "Sync reached its coverage limit. Previously seen jobs were preserved.",
   PROVIDER_HTTP_ERROR: "The provider returned an HTTP error.",
   WORKER_INTERRUPTED: "The last sync ended after repeated worker interruptions.",
 };

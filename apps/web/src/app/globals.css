@@ -153,7 +153,7 @@ select.ui-field { appearance:none; padding-right:29px; background-image:url("dat
 .job-title { font-size:15px; font-weight:700; overflow-wrap:anywhere; }
 .job-title:hover { color:var(--color-primary); }
 .jobs-toolbar { display:grid; gap:12px; }
-.search-grid { display:grid; grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) auto; gap:10px; align-items:end; }
+.search-grid { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,1fr) auto; gap:10px; align-items:end; }
 .search-input { position:relative; }
 .search-input svg { position:absolute; top:11px; left:11px; color:#62667b; pointer-events:none; }
 .search-input .ui-field { padding-left:35px; }

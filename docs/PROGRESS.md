@@ -2,7 +2,7 @@
 
 CareerPilot AI is a local, single-user workspace for resume intelligence, job discovery and matching, and user-approved applications. [REQUIREMENTS.md](../REQUIREMENTS.md) defines the scope and gates. This file records evidence and handoff state for every phase.
 
-**Current status:** Phases 1–5 are complete. The November 30 live Gemini checkpoint supersedes the earlier Phase 2 stabilization review. Phase 6 is on hold pending UI/UX redesign and investigation of job search limitations.
+**Current status:** Phases 1–5.1 are complete and checkpointed on `main` at `9b6c119aeaf89689c207e1ec93a1b09a68503132` (`phase-05-1-complete`), pushed to the personal Jarvis repository. A backend architecture audit and proposed Phase 5.2 roadmap are documented in [BACKEND_ROADMAP.md](BACKEND_ROADMAP.md). Phase 5.2 implementation is pending user approval. Phase 6 and later phases have not started.
 
 ## Roadmap
 
@@ -13,13 +13,14 @@ CareerPilot AI is a local, single-user workspace for resume intelligence, job di
 | 3 Resume intelligence | PASS | Verified PDF/DOCX/OCR, evidence-backed review, private storage, versions and deletion through Compose and Chrome. |
 | 4 Job discovery | PASS | All three permitted provider probes, scheduled Compose sync, deduplication, freshness, expiry and dashboard verification passed. |
 | 5 Matching | PASS | Verified deterministic evidence-backed ranking, separate eligibility, stale invalidation, restart recovery, and the live dashboard. |
-| 6 Screenshot workflows | Pending | Test clear and ambiguous screenshots, corrections, and missing recruiter details without fabrication. |
-| 7 Gmail | Pending | Pass mocked sends and approval, duplicate and uncertain-send tests. Live sends require exact user approval. |
-| 8 Notifications | Pending | Verify scheduled runs, deduplicated alerts, retries and restart recovery. |
-| 9 Resume builder | Pending | Preserve originals, approve factual edits, and verify readable PDF/DOCX exports. |
-| 10 Tracking | Pending | Verify state transitions, history, entity links and manual fallback. |
-| 11 UI/UX | Pending | Exercise core workflows through responsive, keyboard-accessible interfaces with loading, error and empty states. |
-| 12 Hardening | Pending | Verify critical workflows, restoration, security, performance and local deployment documentation. |
+| 5.2 Real job discovery expansion | Pending approval | Approve permitted sources/boards and attribution before implementation. |
+| 6 Screenshot workflows | Pending | Local OCR, evidence review and safe job import; separate approval required. |
+| 7 Gmail | Pending | Least-privilege integration; sending requires exact explicit approval. |
+| 8 Notifications | Pending | Deduplicated events, retries and recovery. |
+| 9 Resume optimization | Pending | Preserve originals and support only evidence-backed factual edits. |
+| 10 Application tracking | Pending | Verify state transitions, history, links and manual fallback. |
+| 11 End-to-end backend integration | Pending | Verify integrated lifecycle and recovery across approved modules. |
+| 12 Hardening | Pending | Verify security, reliability, restoration, performance and deployment. |
 
 ## Historical checkpoints through November 26
 
@@ -367,9 +368,9 @@ Verified local main, origin/main and phase-05-complete at f6b378fd07569c77801b75
 
 The redesign adds a Jarvis shell and database-backed overview, dedicated discovery/saved/recommendations/preferences routes, accessible source and import dialogs, resume preview and profile editing. Additive backend contracts provide exact search counts, filters, current match metadata and saved counts. Existing listing and matching routes remain available. The accidental root `package-lock.json` is absent; the required `apps/web/package-lock.json` is retained.
 
-### Phase 5.1 verification
+### Phase 5.1 verification (historical, before checkpoint)
 
-- **Branch/checkpoint:** `feature/phase-05-1-professional-ui`, based on verified `phase-05-complete` commit `f6b378fd07569c77801b755cb93e4431b6838458`. Changes are local and uncommitted. No merge, push or Phase 6 work was performed.
+- **Branch/checkpoint at that time:** `feature/phase-05-1-professional-ui`, based on verified `phase-05-complete` commit `f6b378fd07569c77801b755cb93e4431b6838458`. At the time of this historical entry, changes were uncommitted; see the later checkpoint record below.
 - **Frontend checks:** `npm run typecheck` PASS; `npm run lint` PASS. Standalone sandbox `npm run build` failed because Turbopack could not spawn/bind its CSS worker (`Operation not permitted`); the same failure reproduced in the escalated host execution. `npm run build -- --webpack` failed while parsing TypeScript `--showConfig`. The uncached production `docker compose build --no-cache web` PASS: Next.js 16.4.6/Turbopack compiled successfully, TypeScript passed, all 10 routes generated, and the image was produced. Thus production build is verified through the project container, while standalone host builders retain the noted environment/tooling failures.
 - **Browser and accessibility:** Local synthetic-only browser walkthrough PASS at 1440×900, 1920×1080, 1280×800, 768×1024 and 390×844. Overview, discovery/detail, recommendations/comparison, saved jobs, resume upload/preview/profile edit, preferences, source/import dialogs, and loading/empty/error states were exercised. No horizontal overflow; axe reported zero issues in the tested flows. Before/after screenshots are under `/tmp/jarvis-ui-review`, not in the repository.
 - **Integration/regression:** Compose API and web healthy; PostgreSQL and Redis healthy; migrations completed. Jobs, matching and resume integration smoke scripts PASS. Isolated PostgreSQL `TestPostgresMatching` and `TestPostgresDiscoveryLifecycle` PASS. Backend tests and race tests PASS. Browser search used synthetic stored records and verification cleanup restored job, resume, match-result and run counts to `0|0|0|0`.
@@ -385,7 +386,7 @@ The redesign adds a Jarvis shell and database-backed overview, dedicated discove
 - **PASS:** Frontend typecheck/lint, uncached container production build, backend tests/race tests and existing discovery/matching/resume integration regressions passed. No Phase 1–5 regressions were observed in the executed checks.
 - **LIMITATION:** Host-only Turbopack and Webpack builds still fail as described above, while the uncached production container build succeeds. The job browser evaluation used synthetic records only; no live board coverage claim is made.
 
-Phase 5.1 is implemented and verified for the tested scope. The branch remains uncommitted pending user review. Phase 6 remains on hold and requires separate explicit approval.
+Phase 5.1 was implemented and verified for the tested scope. Checkpoint completion is recorded below. Phase 6 remains on hold and requires separate explicit approval.
 
 ### Premium motion addendum — verified
 
@@ -397,7 +398,7 @@ User approved additional motion/interaction refinement on the same uncommitted P
 - **Performance:** Local desktop Lighthouse on `/dashboard` remained Performance 100, Accessibility 100, FCP/LCP 0.2 s, TBT 0 ms, CLS 0. Total transfer was 194 KiB before and 244 KiB after; script transfer was 171,700 B before and 220,676 B after (+48,976 B). This measures the complete page bundle, including new interactive UI, and does not isolate Motion's package contribution. Figures are local synthetic measurements, not a production guarantee.
 - **Artifacts:** Before/after Chrome screenshots and Lighthouse output remain outside the repository under `/tmp/jarvis-ui-review/motion-before` and `/tmp/jarvis-ui-review/motion-after`. No video capture utility was available, so no recording was produced. See [design system motion notes](DESIGN_SYSTEM.md#motion-and-interaction-design) for details and limitations.
 
-Phase 5.1 and this motion addendum remain local and uncommitted on `feature/phase-05-1-professional-ui`. No commit, merge, push, or Phase 6 work was performed. Phase 6 remains on hold for explicit approval.
+At the time of this historical motion entry, Phase 5.1 and the motion addendum were local and uncommitted. The later checkpoint record below supersedes that state. Phase 6 remains on hold for explicit approval.
 
 ### Welcome banner orbital enhancement — verified
 
@@ -408,4 +409,85 @@ User requested a continuous orbital animation restricted to the existing welcome
 - Headless Chrome on the production Compose build PASS: measured +13.5° outer and −20.2° inner rotation over 0.9s; confirmed banner text bounds stay constant, pause/resume holds and resumes current positions, hidden-document pause/resume, viewport-exit pause/resume, and mobile 390px rendering without horizontal overflow. Pause control remains visible on mobile.
 - Visual captures: `/tmp/jarvis-ui-review/orbital/dashboard-1440x900.png` and `/tmp/jarvis-ui-review/orbital/dashboard-390x844.png` (outside Git).
 
-No extra animation dependency was installed. Other dashboard sections were untouched by this narrow orbital follow-up. The branch remains uncommitted; no commit, push, or Phase 6 work was performed.
+No extra animation dependency was installed. Other dashboard sections were untouched by this narrow orbital follow-up. The later checkpoint record below supersedes the then-uncommitted branch status; no Phase 6 work was performed.
+
+## November 30, 2026 — Phase 5.1 checkpoint and backend audit
+
+### Git checkpoint
+
+- **PASS:** Before commit, current branch was `feature/phase-05-1-professional-ui`; personal origin was `git@github-personal:bhaveshtripathi01/Jarvis.git`, and remote `main` matched the Phase 5 base with no divergence. Reviewed 44 intended files. No global Git identity, company credentials, or SSH keys were changed.
+- **PASS:** Secret/private-data scans over the intended staged set found zero credential or private/build-artifact matches. `.env.example` contains placeholders only; `.env`, private data, database/volume files, logs and build outputs are excluded. Synthetic Gemini fixtures are fixtures, not private candidate records. Third-party Motion/Lucide/Magic UI license and attribution notices were checked and retained.
+- **PASS:** Final regression: `go test ./...`, `go test -race ./...`, `go vet ./...`, `go build ./...`, `gofmt -l .`; frontend `npm run lint`, `npm run typecheck`; `docker compose build --no-cache`; `docker compose config --quiet`; service startup/health; jobs, matching and resume integration smokes; synthetic-data DB cleanup; and staged `git diff --cached --check` all passed. No verification result was concealed. The working tree was clean immediately after push.
+- **PASS:** Created commit `9b6c119aeaf89689c207e1ec93a1b09a68503132` with message `feat(ui): implement professional Jarvis workspace and premium motion system`, fast-forward merged to `main`, created `phase-05-1-complete`, and pushed main plus tag to the personal Jarvis repository. `git ls-remote` confirmed both remote refs resolve to the same commit. No force push.
+
+### Backend audit status
+
+- **Verified present:** local resume upload/extraction/review; canonical job discovery, three ATS families (Greenhouse, Lever including EU, Ashby) and manual import; deterministic matching; migrations 1–4; same-origin local API boundary; structured logging; persisted PostgreSQL worker state/leases; Compose services and passing regression evidence.
+- **Partial/absent:** workers are API-process goroutines rather than a separate worker service; Redis is used for readiness, not queueing; Gemini is a verified provider/probe but not wired into product APIs/workflows; no true semantic vector matcher; no source is registered by default; authentication is intentionally absent for the trusted single-user local deployment; metrics/tracing/backup restore drills and general history retention are not established by current evidence.
+- **Phase 5.2 source review:** official documentation verified existing ATS endpoints, Himalayas’ public API and terms, Remotive’s API attribution/frequency conditions, Adzuna’s API restrictions, and the limits of LinkedIn access. NCS/Naukri public listing APIs were not verified; no scraping or undocumented endpoint is proposed. Catalog, implementation plan and acceptance gate are in [BACKEND_ROADMAP.md](BACKEND_ROADMAP.md).
+- **Gate:** backend audit and Phase 5.2 proposal complete; implementation not started and awaits explicit approval of source scope and attribution. Phase 6 has not started. The repository contains uncommitted documentation changes from this audit; no new commit or push was made.
+
+## December 1, 2026 — Phase 5.2 live job discovery
+
+The user approved live discovery on `feature/phase-05-2-live-job-discovery` from `phase-05-1-complete` at `9b6c119aeaf89689c207e1ec93a1b09a68503132`. The audit edits were carried forward.
+
+- Migration 5 registers 30 verified employer endpoints and one Himalayas feed as disabled by default. The live test explicitly enabled seven sources. PostgreSQL retains the public data and sync history. The migration applied and its immediate replay applied zero changes.
+- Initial Compose verification exposed a nullable source-history read and an empty-array write failure. Corrected both and reran live sync. Figma, GitLab, Palantir, Wealthfront, Linear and Himalayas persisted listings. Cursor returned 404 during Compose sync, after a successful host probe. Himalayas persisted a bounded 400-record sample without reconciling omissions. The initial test stopped before reporting search counts because it required every selected board to succeed.
+
+### Live results
+
+| Source | Fetched | New in recorded run | Fetch time | Result |
+|---|---:|---:|---:|---|
+| Greenhouse / Figma | 134 | 134 | 2.060 s | Complete |
+| Greenhouse / GitLab | 243 | 243 | 3.707 s | Complete |
+| Lever / Palantir | 299 | 0 | 6.871 s | Complete. The preceding attempt had already persisted its listings. |
+| Lever / Wealthfront | 18 | 18 | 0.548 s | Complete after earlier transient failures |
+| Ashby / Linear | 30 | 30 | 0.444 s | Complete |
+| Ashby / Cursor | 0 | 0 | 0.375 s | Provider returned HTTP 404. An earlier direct probe returned 86. |
+| Himalayas / India | 400 | 400 | 66.281 s | Partial at configured cap. No absence-based closures. |
+
+All seven verification sources remain registered. The broader catalog contains 30 verified employer endpoints and the Himalayas feed. Live inventory is subject to provider changes. PostgreSQL has 1,124 active source listings across 1,124 canonical jobs. The sample contained no naturally overlapping canonical groups. Isolated PostgreSQL tests covered canonical URL and conservative cross-source deduplication, provenance, distinct same-title openings, repeated manual enqueue and concurrent enqueue.
+
+| Local keyword search | Total | India based | India-eligible remote | Entry-level signal |
+|---|---:|---:|---:|---:|
+| Software Engineer | 328 | 18 | 34 | 2 |
+| Associate Software Engineer | 5 | 1 | 0 | 0 |
+| Backend Developer | 64 | 11 | 6 | 0 |
+| Java Developer | 27 | 0 | 7 | 0 |
+| Golang Developer | 5 | 0 | 0 | 0 |
+| Rust Developer | 20 | 5 | 1 | 0 |
+| Python Developer | 58 | 3 | 10 | 0 |
+| AI Engineer | 217 | 18 | 37 | 1 |
+| DevOps Engineer | 31 | 4 | 14 | 0 |
+| Graduate Engineer Trainee | 0 | 0 | 0 | 0 |
+| All active jobs | 1,124 | 29 | 400 | 32 |
+
+Keyword search covers title, employer, location and description, so these are full-text search hits. Individual categories can overlap. Entry-level counts can change as local job requirement extraction adds evidence. The live automatic matching checks returned the first 10 ranked recommendations in 4.23 seconds and 4.08 seconds from synthetic profile selection. Both checked the profile revision and current public job revision against detail endpoints and deleted their synthetic resume. The public catalog remains available.
+
+### Verification details
+
+- Full Go tests and race tests passed with isolated PostgreSQL discovery and matching enabled. Go vet, build and formatting checks passed. Jobs and resume Compose smokes passed. The Gemini Live probe was outside this phase's verification scope.
+- The original migration 5 applied and replayed with zero additional migrations. Frontend lint and typecheck passed. The previous standalone Next.js failures did not reproduce with Node v26.13.1 and npm 11.20.0 on this host. Both Turbopack and Webpack exited 0. The production Compose build also passed.
+- Headless Chrome entered a real search term, verified five Golang Developer results against the API, and opened and closed source health monitoring. One run timed out before the harness waited for React hydration. The corrected rerun passed on the final Compose images. The API, web, PostgreSQL and Redis were healthy, and migration exited 0.
+- PostgreSQL `EXPLAIN (ANALYZE, BUFFERS)` on the browse SQL used the full-text GIN index for the Golang Developer query at 3.228 ms execution. The India-country Software Engineer query initially spent 1.235 seconds compiling JIT expressions in a 1.271-second execution. Bounding the matching settings CTE to its singleton row reduced that execution to 11.946 ms on the same catalog.
+- The Himalayas documentation identifies `pubDate` as a provider update. The adapter uses it for the update timestamp. Corrected 400 records imported during initial verification so they no longer report that field as publication.
+
+### Acceptance review
+
+| Area | Result | Evidence and limits |
+|---|---|---|
+| Persistent verified source catalog | PASS | 30 public employer board endpoints verified and registered, plus one public Himalayas source. Seven sources were selected for the Compose sync. |
+| Real synchronization and local matching | PASS with source limits | Six successful source runs across four provider families, including bounded partial Himalayas coverage. Cursor's Compose run failed with HTTP 404. Automatic ranking used real persisted listings and a synthetic local resume. |
+| Lifecycle, idempotency and recovery | PASS | Isolated PostgreSQL suites covered concurrent claims and enqueues, cooldown/429, incomplete snapshots, failed snapshot rollback, lease recovery, close/reopen, explicit expiry and deduplication. |
+| Search and source monitoring | PASS | Live counts and query plans above. The browser verified search and the source monitor. Location and seniority coverage depend on the evidence in each listing. |
+| Privacy and provider terms | PASS for the local workflow | Fixed public HTTPS endpoints and bounded GETs, no provider credentials or private profile data in requests, visible Himalayas source links and original application URLs, expired Himalayas listings removed from browse and detail views. Historical revisions remain local. |
+| Regression and deployment | PASS | Go tests and race, isolated PostgreSQL, lint/typecheck, Compose builds and health, migration replay, browser, existing jobs and resume integration. |
+
+**Phase 5.2 is implemented and verified for the approved local scope.** Of seven selected sources, six synchronized and Cursor returned HTTP 404. The other 24 registered employer boards have endpoint verification. Himalayas is capped at 400 listings, and early closures in an incomplete sample may remain visible until their provider expiry. The recorded inventory had 32 entry-level signals and zero results for Graduate Engineer Trainee.
+
+### Phase 5.2 checkpoint review
+
+- The user authorized the `phase-05-2-complete` checkpoint, fast-forward merge and push to the personal Jarvis repository. The baseline for the change review was `phase-05-1-complete`.
+- Reviewed the documented Greenhouse, Lever and Ashby job board interfaces and the Himalayas API terms. The release includes public endpoint definitions and adapter code. Live listings and source state remain in local PostgreSQL. Compact discovery, saved job, recommendation and dashboard views now show direct Himalayas source links. Detail and match views keep the original application URL. Expired Himalayas listings are removed from display.
+- Tightened Git and Docker exclusions for private screenshots and browser test artifacts. Reviewed the commit candidates and reachable history for credential patterns, local credential matches, and unapproved documents and runtime artifacts. Existing binary fixtures are unchanged synthetic test inputs.
+- Final checkpoint verification passed Go module verification, tests and race tests with isolated PostgreSQL, vet, build, formatting, frontend lint and typecheck, production Compose build, migration replay, jobs and resume integration, and live catalog matching with a temporary synthetic resume. Chrome verified live search, source monitoring, the visible Himalayas source link and the unchanged application URL. Before and after checks recorded 31 registered public sources, seven enabled, and 1,124 job listings and canonical jobs. Cleanup left zero synthetic resumes and match results.

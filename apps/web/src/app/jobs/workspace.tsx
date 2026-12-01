@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/card";
 import { CompanyMark, Empty, PageHeading, Pill, Skeleton } from "@/components/workspace/primitives";
 import { api, type Browse, type Source, providerNames } from "./data";
 import { JobSourceForm } from "./sources";
+import { HimalayasCredit } from "@/components/workspace/himalayas-credit";
 import { Dialog } from "@/components/workspace/dialog";
 import { AnimatedRegion } from "@/components/workspace/disclosure";
 import { JobDetail } from "./detail";
@@ -16,16 +17,20 @@ import { NumberTicker } from "@/components/workspace/number-ticker";
 import { motionTransitions } from "@/lib/motion";
 
 const pageSize = 15;
-const defaults = { status: "open", workplace: "", employment: "", freshness: "", provider: "", experience: "-1", minScore: "0", sort: "relevance" };
+const defaults = { status: "open", workplace: "", employment: "", freshness: "", discovery: "", provider: "", experience: "-1", minScore: "0", country: "", eligibility: "", level: "", sort: "relevance" };
 const filterLabels: [keyof typeof defaults, string, [string, string][]][] = [
   ["workplace", "Work mode", [["", "Any mode"], ["remote", "Remote"], ["hybrid", "Hybrid"], ["onsite", "On-site"], ["unknown", "Unknown"]]],
   ["employment", "Employment", [["", "Any type"], ["full-time", "Full-time"], ["part-time", "Part-time"], ["contract", "Contract"], ["internship", "Internship"], ["unknown", "Unknown"]]],
   ["freshness", "Publication", [["", "Any date"], ["recent", "Past 24 hours"], ["week", "Past 7 days"], ["unknown", "Unknown date"]]],
+  ["discovery", "Discovered", [["", "Any discovery date"], ["recent", "Added in past 24 hours"], ["week", "Added in past 7 days"]]],
   ["provider", "Source", [["", "Any source"], ...Object.entries(providerNames)]],
   ["experience", "Minimum experience", [["-1", "Any experience"], ["0", "0 years"], ["2", "Up to 2 years"], ["5", "Up to 5 years"], ["10", "Up to 10 years"]]],
   ["minScore", "Match score", [["0", "Any score"], ["65", "65 or higher"], ["80", "80 or higher"], ["90", "90 or higher"]]],
+  ["country", "Country", [["", "Any country"], ["IN", "India location or eligibility"]]],
+  ["eligibility", "India availability", [["", "Any evidence"], ["eligible", "India-eligible remote"], ["based", "Based in India"], ["unknown", "Unknown eligibility"]]],
+  ["level", "Experience level", [["", "Any level"], ["entry", "Entry / graduate / up to 2 years"], ["mid", "Mid-level"], ["senior", "Senior"]]],
   ["status", "Status", [["open", "Open"], ["closed", "Closed"], ["all", "All statuses"]]],
-  ["sort", "Sort by", [["relevance", "Relevance"], ["newest", "Newest"], ["match", "Highest match"], ["company", "Company"]]],
+  ["sort", "Sort by", [["relevance", "Relevance"], ["newest", "Publication date"], ["discovered", "Recently discovered"], ["match", "Highest match"], ["company", "Company"]]],
 ];
 
 export default function JobsWorkspace({ savedOnly = false, job = "", openSources = false }: { savedOnly?: boolean; job?: string; openSources?: boolean }) {
@@ -33,7 +38,8 @@ export default function JobsWorkspace({ savedOnly = false, job = "", openSources
   const [filters, setFilters] = useState(base);
   const [keyword, setKeyword] = useState("");
   const [location, setLocation] = useState("");
-  const [search, setSearch] = useState({ q: "", location: "" });
+  const [company, setCompany] = useState("");
+  const [search, setSearch] = useState({ q: "", location: "", company: "" });
   const [offset, setOffset] = useState(0);
   const [selected, setSelected] = useState(job);
   const [dialog, setDialog] = useState<"sources" | "import" | null>(openSources ? "sources" : null);
@@ -46,10 +52,10 @@ export default function JobsWorkspace({ savedOnly = false, job = "", openSources
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      setSearch({ q: keyword.trim(), location: location.trim() }); setOffset(0);
+      setSearch({ q: keyword.trim(), location: location.trim(), company: company.trim() }); setOffset(0);
     }, 280);
     return () => clearTimeout(timer);
-  }, [keyword, location]);
+  }, [keyword, location, company]);
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
@@ -65,7 +71,7 @@ export default function JobsWorkspace({ savedOnly = false, job = "", openSources
           const next = results[0].value;
           setResult(next); setError("");
           const desktop = window.matchMedia("(min-width: 651px)").matches;
-          const narrowed = search.q || search.location || Object.entries(filters).some(([key, value]) =>
+          const narrowed = search.q || search.location || search.company || Object.entries(filters).some(([key, value]) =>
             key !== "sort" && value !== (savedOnly && key === "status" ? "all" : defaults[key as keyof typeof defaults]));
           setSelected((old) => {
             if (old && (!narrowed || next.items.some((entry) => entry.id === old))) return old;
@@ -84,9 +90,9 @@ export default function JobsWorkspace({ savedOnly = false, job = "", openSources
 
   const items = result?.items ?? [];
   const active = filterLabels.filter(([key]) => key !== "sort" && filters[key] !== base[key]);
-  const filtered = Boolean(search.q || search.location || active.length);
+  const filtered = Boolean(search.q || search.location || search.company || active.length);
   const update = (key: keyof typeof defaults, value: string) => { setFilters({ ...filters, [key]: value }); setOffset(0); };
-  const clear = () => { setFilters(base); setKeyword(""); setLocation(""); setSearch({ q: "", location: "" }); setOffset(0); };
+  const clear = () => { setFilters(base); setKeyword(""); setLocation(""); setCompany(""); setSearch({ q: "", location: "", company: "" }); setOffset(0); };
   const choose = (id: string) => {
     setSelected(id);
     if (window.matchMedia("(max-width:650px)").matches) requestAnimationFrame(() => document.getElementById("job-detail-title")?.focus());
@@ -99,16 +105,18 @@ export default function JobsWorkspace({ savedOnly = false, job = "", openSources
       </>} />
     <Card className="jobs-toolbar mb-4">
       <form className="search-grid" onSubmit={(event) => {
-        event.preventDefault(); setSearch({ q: keyword.trim(), location: location.trim() }); setOffset(0);
+        event.preventDefault(); setSearch({ q: keyword.trim(), location: location.trim(), company: company.trim() }); setOffset(0);
       }}>
         <label className="ui-label keyword-field">Keyword or job title<span className="search-input"><Search size={17} aria-hidden /><input maxLength={200} className="ui-field" value={keyword} onChange={(e) => setKeyword(e.target.value)} placeholder="e.g. Software engineer, Python" /></span></label>
         <label className="ui-label">Location<span className="search-input"><MapPin size={16} aria-hidden /><input maxLength={160} className="ui-field" value={location} onChange={(e) => setLocation(e.target.value)} placeholder="City, region, or country" /></span></label>
+        <label className="ui-label">Employer<input maxLength={200} className="ui-field" value={company} onChange={(e) => setCompany(e.target.value)} placeholder="Company name" /></label>
         <button className="ui-button ui-primary">Search jobs</button>
       </form>
       <div className="inline-actions">
         <button className="ui-button" aria-expanded={more} aria-controls={more ? "job-filters" : undefined} onClick={() => setMore(!more)}><Filter size={15} aria-hidden /> Filters{active.length ? ` (${active.length})` : ""}</button>
         {search.q && <button className="pill pill-accent" aria-label="Remove keyword" onClick={() => setKeyword("")}>{search.q} ×</button>}
         {search.location && <button className="pill pill-accent" aria-label="Remove location" onClick={() => setLocation("")}>{search.location} ×</button>}
+        {search.company && <button className="pill pill-accent" aria-label="Remove employer" onClick={() => setCompany("")}>{search.company} ×</button>}
         {active.map(([key, label, choices]) => <button className="pill pill-accent" key={key} aria-label={`Remove ${label} filter`} onClick={() => update(key, base[key])}>
           {choices.find(([value]) => value === filters[key])?.[1]} ×
         </button>)}
@@ -130,7 +138,7 @@ export default function JobsWorkspace({ savedOnly = false, job = "", openSources
         <div className="job-list-summary"><h2 className="text-sm font-bold" role="status">{result ? `${result.total.toLocaleString()} ${result.total === 1 ? "job" : "jobs"}` : "Search results"}</h2>
           <label className="max-w-38 text-sm"><span className="sr-only">Result order</span>
             <select className="ui-field" value={filters.sort} onChange={(e) => update("sort", e.target.value)}>
-              {filterLabels[7][2].map(([value, text]) => <option key={value} value={value}>{text}</option>)}
+              {filterLabels.find(([key]) => key === "sort")?.[2].map(([value, text]) => <option key={value} value={value}>{text}</option>)}
             </select>
           </label>
         </div>
@@ -147,6 +155,7 @@ export default function JobsWorkspace({ savedOnly = false, job = "", openSources
                 <small>{entry.workplace ? entry.workplace + " · " : ""}{providerNames[entry.provider]}</small></span>
               {entry.compatibility != null && <Pill tone="accent"><NumberTicker value={entry.compatibility} suffix="/100" accessibleLabel={`${entry.compatibility} out of 100 compatibility`} /></Pill>}
             </m.button>
+            {entry.provider === "himalayas" && <div className="px-4 pb-2"><HimalayasCredit url={entry.sourceUrl} /></div>}
           </m.li>)}
         </ul> : !error && <Empty title={savedOnly && !filtered ? "No saved jobs" : filtered ? "No matching jobs" : "No stored jobs"}
           action={filtered ? <button className="ui-button" onClick={clear}>Clear filters</button> : savedOnly ?

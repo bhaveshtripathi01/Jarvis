@@ -14,6 +14,8 @@ Upload uses a transaction, a per-resume row lock for version numbering, and a da
 
 ## Phase 4 jobs
 
+Migration 5 extends the Phase 4 tables. The registry stores catalog provenance, verification, schedule and latest health. Runs store counts, duration and snapshot completeness. Listings store normalized employment, seniority, country and timezone eligibility, compensation, experience and a content digest. Canonical identity and per-source provenance remain independent. New metadata participates in matching revision identity. Indexes cover country arrays, employer, location country, employment type, seniority, work mode and publication/observation freshness alongside the existing full-text GIN index.
+
 Migration `000003_jobs.sql` adds four tables. `job_sources` stores the provider, board token, company, enabled state, schedule interval and next eligible sync time. The unique provider/board pair lets the registry upsert its settings. `job_sync_runs` records queued, running, successful and failed attempts, cooldown, leases, last error and counts. A partial unique index permits one active run per board.
 
 `jobs` stores canonical identities and first-seen timestamps. `job_listings` retains per-board source IDs, company/title/location, source and application links, known publication/update/expiry timestamps, observation timestamps, status inputs and evidence-backed skills. Jobs can have several listings. The generated `search` column and GIN index support local full-text queries. A source ID keeps its canonical job on repeat sync. New listings match a canonical URL first, then an open listing on another source with the same company/title/location fingerprint.

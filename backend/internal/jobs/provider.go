@@ -19,6 +19,8 @@ import (
 const maxBody = 12 << 20
 const maxSnapshot = 32 << 20
 const maxJobs = 2000
+const maxHimalayasJobs = 400
+const himalayasPageDelay = 3 * time.Second
 
 var boardPattern = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]{0,79}$`)
 var errInvalid = errors.New("INVALID_REQUEST")
@@ -26,38 +28,71 @@ var errFormat = errors.New("PROVIDER_FORMAT")
 var errNetwork = errors.New("PROVIDER_UNREACHABLE")
 
 type Source struct {
-	ID       string    `json:"id"`
-	Provider string    `json:"provider"`
-	Board    string    `json:"board"`
-	Company  string    `json:"company"`
-	Enabled  bool      `json:"enabled"`
-	Interval int       `json:"intervalMinutes"`
-	Next     time.Time `json:"nextSyncAt"`
-	Latest   *Run      `json:"latestRun,omitempty"`
+	ID                  string     `json:"id"`
+	Provider            string     `json:"provider"`
+	Board               string     `json:"board"`
+	Company             string     `json:"company"`
+	Enabled             bool       `json:"enabled"`
+	Interval            int        `json:"intervalMinutes"`
+	Next                time.Time  `json:"nextSyncAt"`
+	CareersURL          string     `json:"careersUrl,omitempty"`
+	EndpointURL         string     `json:"endpointUrl,omitempty"`
+	GeographicRelevance string     `json:"geographicRelevance,omitempty"`
+	Restrictions        string     `json:"restrictions,omitempty"`
+	VerifiedAt          *time.Time `json:"verifiedAt,omitempty"`
+	LastAttemptAt       *time.Time `json:"lastAttemptAt,omitempty"`
+	LastSuccessAt       *time.Time `json:"lastSuccessAt,omitempty"`
+	FailureCount        int64      `json:"failureCount"`
+	LastError           *string    `json:"lastError,omitempty"`
+	LastFetched         int        `json:"lastFetchedCount"`
+	LastInserted        int        `json:"lastInsertedCount"`
+	LastUpdated         int        `json:"lastUpdatedCount"`
+	LastClosed          int        `json:"lastClosedCount"`
+	LastDurationMS      int64      `json:"lastDurationMs"`
+	Latest              *Run       `json:"latestRun,omitempty"`
 }
 
 type Listing struct {
-	Key         string     `json:"-"`
-	Company     string     `json:"company"`
-	Title       string     `json:"title"`
-	Location    string     `json:"location"`
-	Workplace   string     `json:"workplace"`
-	Description string     `json:"description"`
-	URL         string     `json:"sourceUrl"`
-	Apply       string     `json:"applyUrl"`
-	Posted      *time.Time `json:"postedAt"`
-	Updated     *time.Time `json:"updatedAt"`
-	Expires     *time.Time `json:"expiresAt"`
-	Canonical   string     `json:"-"`
-	Fingerprint string     `json:"-"`
-	Skills      []Skill    `json:"skills"`
+	Key                  string     `json:"-"`
+	Company              string     `json:"company"`
+	Title                string     `json:"title"`
+	Location             string     `json:"location"`
+	Workplace            string     `json:"workplace"`
+	Description          string     `json:"description"`
+	URL                  string     `json:"sourceUrl"`
+	Apply                string     `json:"applyUrl"`
+	Posted               *time.Time `json:"postedAt"`
+	Updated              *time.Time `json:"updatedAt"`
+	Expires              *time.Time `json:"expiresAt"`
+	EligibilityScope     string     `json:"eligibilityScope,omitempty"`
+	EligibleCountries    []string   `json:"eligibleCountries,omitempty"`
+	TimezoneRestrictions []float64  `json:"timezoneRestrictions,omitempty"`
+	SalaryMin            *float64   `json:"salaryMin,omitempty"`
+	SalaryMax            *float64   `json:"salaryMax,omitempty"`
+	SalaryCurrency       string     `json:"salaryCurrency,omitempty"`
+	SalaryPeriod         string     `json:"salaryPeriod,omitempty"`
+	EmploymentType       string     `json:"employmentType,omitempty"`
+	Seniority            string     `json:"seniority,omitempty"`
+	LocationCountry      string     `json:"locationCountry,omitempty"`
+	ExperienceMin        *int       `json:"experienceMinYears,omitempty"`
+	ExperienceMax        *int       `json:"experienceMaxYears,omitempty"`
+	Canonical            string     `json:"-"`
+	Fingerprint          string     `json:"-"`
+	Skills               []Skill    `json:"skills"`
 }
 
-type Provider struct{ client *http.Client }
+type Provider struct {
+	client    *http.Client
+	pageDelay time.Duration
+}
 type upstreamError struct {
 	status int
 	retry  time.Duration
 }
+
+type incompleteSnapshotError struct{}
+
+func (e incompleteSnapshotError) Error() string { return "PROVIDER_SNAPSHOT_INCOMPLETE" }
 
 func (e upstreamError) Error() string {
 	if e.status == 429 {
@@ -75,7 +110,7 @@ func NewProvider() *Provider {
 	t.DialContext = publicDial
 	t.ResponseHeaderTimeout = 8 * time.Second
 	t.MaxResponseHeaderBytes = 64 << 10
-	return &Provider{&http.Client{Transport: t, Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	return &Provider{client: &http.Client{Transport: t, Timeout: 12 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}, pageDelay: himalayasPageDelay}
 }
 
 var reserved = []netip.Prefix{
@@ -105,7 +140,7 @@ func publicDial(ctx context.Context, network, address string) (net.Conn, error) 
 		return nil, errNetwork
 	}
 	switch host {
-	case "boards-api.greenhouse.io", "api.lever.co", "api.eu.lever.co", "api.ashbyhq.com":
+	case "boards-api.greenhouse.io", "api.lever.co", "api.eu.lever.co", "api.ashbyhq.com", "himalayas.app":
 	default:
 		return nil, errNetwork
 	}
@@ -144,6 +179,11 @@ func endpoint(provider, board string) (string, error) {
 		return "https://" + host + "/v0/postings/" + board + "?mode=json", nil
 	case "ashby":
 		return "https://api.ashbyhq.com/posting-api/job-board/" + board, nil
+	case "himalayas":
+		if board != "india" {
+			return "", errInvalid
+		}
+		return "https://himalayas.app/jobs/api/search?country=IN", nil
 	default:
 		return "", errInvalid
 	}
@@ -202,6 +242,7 @@ func (p *Provider) Fetch(ctx context.Context, s Source) ([]Listing, error) {
 	}
 	budget := maxSnapshot
 	var listings []Listing
+	incomplete := false
 	switch s.Provider {
 	case "greenhouse":
 		var feed struct {
@@ -241,9 +282,14 @@ func (p *Provider) Fetch(ctx context.Context, s Source) ([]Listing, error) {
 			}
 			var feed []struct {
 				ID, Text, HostedURL, ApplyURL, DescriptionPlain, Description, AdditionalPlain, WorkplaceType string
-				Categories                                                                                   struct {
-					Location     string
-					AllLocations []string
+				Country                                                                                      string
+				SalaryRange                                                                                  struct {
+					Currency, Interval string
+					Min, Max           *float64
+				}
+				Categories struct {
+					Location, Commitment string
+					AllLocations         []string
 				}
 				Lists []struct{ Text, Content string }
 			}
@@ -265,7 +311,11 @@ func (p *Provider) Fetch(ctx context.Context, s Source) ([]Listing, error) {
 				if len(j.Categories.AllLocations) > 0 {
 					location = strings.Join(j.Categories.AllLocations, "; ")
 				}
-				listings = append(listings, Listing{Key: j.ID, Title: j.Text, URL: j.HostedURL, Apply: j.ApplyURL, Description: desc + "\n" + j.AdditionalPlain, Location: location, Workplace: j.WorkplaceType})
+				listings = append(listings, Listing{Key: j.ID, Title: j.Text, URL: j.HostedURL, Apply: j.ApplyURL,
+					Description: desc + "\n" + j.AdditionalPlain, Location: location, Workplace: j.WorkplaceType,
+					LocationCountry: j.Country, EmploymentType: j.Categories.Commitment,
+					SalaryMin: j.SalaryRange.Min, SalaryMax: j.SalaryRange.Max,
+					SalaryCurrency: j.SalaryRange.Currency, SalaryPeriod: j.SalaryRange.Interval})
 			}
 			if len(feed) < pageSize {
 				complete = true
@@ -278,9 +328,12 @@ func (p *Provider) Fetch(ctx context.Context, s Source) ([]Listing, error) {
 	case "ashby":
 		var feed struct {
 			Jobs []struct {
-				ID, Title, Location, WorkplaceType, DescriptionPlain, DescriptionHTML, JobURL, ApplyURL, PublishedAt string
-				IsListed                                                                                             *bool
-				SecondaryLocations                                                                                   []struct{ Location string }
+				ID, Title, Location, WorkplaceType, DescriptionPlain, DescriptionHTML, JobURL, ApplyURL, PublishedAt, EmploymentType string
+				IsListed                                                                                                             *bool
+				Address                                                                                                              struct {
+					PostalAddress struct{ AddressCountry string }
+				}
+				SecondaryLocations []struct{ Location string }
 			}
 		}
 		if err = p.get(ctx, u, &budget, &feed); err != nil {
@@ -307,19 +360,107 @@ func (p *Provider) Fetch(ctx context.Context, s Source) ([]Listing, error) {
 					locations = append(locations, other.Location)
 				}
 			}
-			listings = append(listings, Listing{Key: id, Title: j.Title, Location: strings.Join(locations, "; "), Workplace: j.WorkplaceType, Description: desc, URL: j.JobURL, Apply: j.ApplyURL, Posted: stamp(j.PublishedAt)})
+			listings = append(listings, Listing{Key: id, Title: j.Title, Location: strings.Join(locations, "; "),
+				Workplace: j.WorkplaceType, Description: desc, URL: j.JobURL, Apply: j.ApplyURL, Posted: stamp(j.PublishedAt),
+				EmploymentType: j.EmploymentType, LocationCountry: j.Address.PostalAddress.AddressCountry})
+		}
+	case "himalayas":
+		const pageSize = 20
+		complete := false
+		for page := 1; page <= maxHimalayasJobs/pageSize+1; page++ {
+			if page > 1 && p.pageDelay > 0 {
+				timer := time.NewTimer(p.pageDelay)
+				select {
+				case <-ctx.Done():
+					timer.Stop()
+					return nil, ctx.Err()
+				case <-timer.C:
+				}
+			}
+			pageURL := u + "&page=" + strconv.Itoa(page)
+			var feed struct {
+				Jobs []struct {
+					GUID, CompanyName, CompanySlug, Title, Description, EmploymentType, Currency, SalaryPeriod string
+					Seniority                                                                                  []string  `json:"seniority"`
+					ApplicationLink                                                                            string    `json:"applicationLink"`
+					MinSalary                                                                                  *float64  `json:"minSalary"`
+					MaxSalary                                                                                  *float64  `json:"maxSalary"`
+					PubDate                                                                                    int64     `json:"pubDate"`
+					ExpiryDate                                                                                 int64     `json:"expiryDate"`
+					LocationRestrictions                                                                       []string  `json:"locationRestrictions"`
+					TimezoneRestrictions                                                                       []float64 `json:"timezoneRestrictions"`
+				}
+			}
+			if err = p.get(ctx, pageURL, &budget, &feed); err != nil {
+				return nil, err
+			}
+			if feed.Jobs == nil || len(feed.Jobs) > pageSize || len(listings)+len(feed.Jobs) > maxHimalayasJobs {
+				return nil, errFormat
+			}
+			for _, j := range feed.Jobs {
+				updated := unixStamp(j.PubDate)
+				expires := unixStamp(j.ExpiryDate)
+				eligibility := "worldwide"
+				if len(j.LocationRestrictions) > 0 {
+					eligibility = "restricted"
+				}
+				location := "Remote"
+				if len(j.LocationRestrictions) > 0 {
+					location = "Remote · " + strings.Join(j.LocationRestrictions, ", ")
+				}
+				listings = append(listings, Listing{
+					Key: j.GUID, Company: j.CompanyName, Title: j.Title, Location: location, Workplace: "remote",
+					Description: htmlText(j.Description), URL: j.GUID, Apply: j.ApplicationLink,
+					Updated: updated, Expires: expires, EligibilityScope: eligibility,
+					EligibleCountries: append([]string(nil), j.LocationRestrictions...), TimezoneRestrictions: append([]float64(nil), j.TimezoneRestrictions...),
+					SalaryMin: j.MinSalary, SalaryMax: j.MaxSalary, SalaryCurrency: strings.ToUpper(j.Currency), SalaryPeriod: j.SalaryPeriod,
+					EmploymentType: j.EmploymentType, Seniority: strings.Join(j.Seniority, ", "),
+				})
+			}
+			if len(feed.Jobs) == 0 {
+				complete = true
+				break
+			}
+			if len(listings) >= maxHimalayasJobs {
+				incomplete = true
+				break
+			}
+		}
+		if !complete && !incomplete {
+			return nil, errFormat
 		}
 	}
 	seen := map[string]bool{}
-	for i := range listings {
-		j := &listings[i]
-		j.Company = s.Company
-		if j.Key == "" || len(j.Key) > 512 || seen[j.Key] || normalize(j) != nil {
+	normalized := listings[:0]
+	for _, j := range listings {
+		if j.Company == "" {
+			j.Company = s.Company
+		}
+		if j.Key == "" || len(j.Key) > 512 || normalize(&j) != nil {
+			return nil, errFormat
+		}
+		if seen[j.Key] {
+			if s.Provider == "himalayas" {
+				incomplete = true
+				continue
+			}
 			return nil, errFormat
 		}
 		seen[j.Key] = true
+		normalized = append(normalized, j)
 	}
-	return listings, nil
+	if incomplete {
+		return normalized, incompleteSnapshotError{}
+	}
+	return normalized, nil
+}
+
+func unixStamp(value int64) *time.Time {
+	if value <= 0 {
+		return nil
+	}
+	t := time.Unix(value, 0).UTC()
+	return &t
 }
 
 func canonicalURL(raw string) string {
